@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="system_ui_description">Shows the Apple TV Control Center and App Switcher anywhere on the box.</string>
+    <string name="app_name">Ame</string>
+    <string name="accessibility_service_desc">Provides autonomous UI interaction, screen reading, and navigation assistance for Ame agent control.</string>
 </resources>

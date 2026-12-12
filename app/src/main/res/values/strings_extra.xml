@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="sys_cc_recents">Recent apps</string>
-    <string name="sys_cc_stream">Movie app</string>
-    <string name="sys_cc_cursor">Cursor</string>
-</resources>

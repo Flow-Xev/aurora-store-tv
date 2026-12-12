@@ -1,277 +1,283 @@
-# tvhome — the Apple TV (tvOS) experience on an Android TV box
+<p align="center">
+  <img src="assets/backgroundremoved.png" alt="OpenDroid Logo" width="200px">
+</p>
 
-> 🇸🇦 النسخة العربية: [README.ar.md](README.ar.md)
+<h1 align="center">OpenDroid</h1>
 
-**tvhome** replaces the launcher of an ordinary Android TV box with a full Apple TV–style system:
-home screen, Top Shelf, Search, Settings, Control Center, App Switcher and Apple's Aerial
-screensaver. A prayer-times screensaver for Baghdad is included as well. Everything is native
-Kotlin + Jetpack Compose. It is designed against the official tvOS Human Interface Guidelines
-and tuned to run smoothly on a cheap 2 GB Android 9 box.
+<p align="center">
+  <strong>🤖 The Open-Source Autonomous AI Agent for Android</strong>
+</p>
 
-![Home](docs/screenshots/home-hero.jpg)
+<p align="center">
+  <em>Your phone. Your rules. Your AI.</em>
+</p>
 
-| | |
-|---|---|
-| ![Rows](docs/screenshots/home-rows.jpg) | ![Movies tab](docs/screenshots/movies-tab.jpg) |
-| ![Product page](docs/screenshots/product-page.jpg) | ![Search](docs/screenshots/search.jpg) |
-| ![Control Center](docs/screenshots/control-center.jpg) | ![Settings](docs/screenshots/settings-screensaver.jpg) |
-| ![Prayer screensaver](docs/screenshots/prayer-screensaver.jpg) | ![Action sheet](docs/screenshots/action-sheet.jpg) |
+<p align="center">
+  <a href="https://github.com/JMAN730/opendroid/releases"><img src="https://img.shields.io/github/v/release/JMAN730/opendroid?style=for-the-badge&color=00FF88&labelColor=0D1117&logo=android&logoColor=white" alt="Release"></a>
+  <a href="https://github.com/JMAN730/opendroid/stargazers"><img src="https://img.shields.io/github/stars/JMAN730/opendroid?style=for-the-badge&color=FFD700&labelColor=0D1117&logo=github&logoColor=white" alt="Stars"></a>
+  <a href="https://github.com/JMAN730/opendroid/blob/main/LICENSE"><img src="https://img.shields.io/github/license/JMAN730/opendroid?style=for-the-badge&color=00BFFF&labelColor=0D1117" alt="License"></a>
+  <a href="https://discord.gg/knRMyFmvpp"><img src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0D1117" alt="Discord"></a>
+</p>
 
-> Not affiliated with, endorsed by, or connected to Apple Inc. "Apple TV", "tvOS" and "SF Pro" are
-> trademarks of Apple Inc. This is a personal design study.
+<p align="center">
+  <a href="https://www.producthunt.com/products/opendroid?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-opendroid" target="_blank" rel="noopener noreferrer"><img alt="Opendroid  - Autonomous A.I agent for Android. | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1205420&amp;theme=light&amp;t=1784972318707"></a>
+</p>
 
----
-
-## 🤖 Rebuild it with AI: one copyable prompt
-
-**[docs/MASTER-PROMPT.md](docs/MASTER-PROMPT.md)** is a single prompt you can copy (Arabic:
-[MASTER-PROMPT.ar.md](docs/MASTER-PROMPT.ar.md)). Paste it into Claude Code, Cursor, Codex or a
-similar tool and it builds this whole system phase by phase. Prefer smaller steps? Use
-[docs/PROMPTS.md](docs/PROMPTS.md) ([العربية](docs/PROMPTS.ar.md)).
-
----
-
-## Features
-
-| Surface | What it does |
-|---|---|
-| **Home** | Floating Liquid Glass tab bar (Search · Home · Movies · TV Shows · Apps · Settings) with a sliding focus pill and a clock. Full-bleed hero carousel shows real TMDB content (title logo, metadata, **Play** / **More Info**). Below it: Your Apps, Trending Now, Top on Netflix, Top on Prime Video, Popular Movies, Popular TV Shows. |
-| **Movies / TV Shows** | A hero plus trending, top-rated and genre rows. Selecting a card opens a product page. |
-| **Apps** | tvOS-style 5-column app grid. Hold OK for jiggle mode to reorder; the action sheet offers Move / Hide / App Info / Uninstall. |
-| **Search** | tvOS linear keyboard. Results include installed apps and TMDB movies & shows. The product page has a trailer button that opens YouTube. |
-| **Settings** | tvOS Settings with app-icon tiles per section. Every row reads or writes real system state (display mode, network, screensaver, apps, language…). |
-| **Control Center** | **Hold Home** from any app: clock, Sleep, Screen Saver, Network, Bluetooth, Search, Settings and a volume slider. |
-| **App Switcher** | **Double-press Home**: recent apps as cards. Press Up on a card to close that app. |
-| **Aerial screensaver** | Apple's own aerial videos (114 clips, streamed from Apple's servers) with location captions and a clock. |
-| **Prayer Times screensaver** | Aerial video background with Baghdad prayer times (Shia/Jafari method), calculated offline. The next prayer is shown as the "focused" tile with a countdown and a progress bar. Also shows the clock, Gregorian + Hijri date, Baghdad weather and an Instagram follower counter. |
-
-Design rules come from [`docs/HIG-tvOS.md`](docs/HIG-tvOS.md), a binding spec distilled from all
-102 HIG pages that contain tvOS guidance. It covers safe areas, the tvOS type scale, grid sizes,
-tab-bar metrics, focus states, parallax and Liquid Glass.
+<p align="center">
+  <a href="#-features">Features</a> •
+  <a href="#-architecture">Architecture</a> •
+  <a href="#%EF%B8%8F-getting-started">Get Started</a> •
+  <a href="#-supported-llm-providers">Providers</a> •
+  <a href="#-license">License</a>
+</p>
 
 ---
 
-## Requirements
+## 🎯 What is OpenDroid?
 
-| Item | Version / note |
-|---|---|
-| Android TV device | Android 8.0+ (minSdk 26). Developed and tuned on a low-end Android 9 TV box with 2 GB RAM. |
-| JDK | 21 (Android Studio's bundled JBR works) |
-| Android SDK | Platform 36 + build-tools |
-| `adb` | Platform-tools, on your `PATH` |
-| TMDB account | Free API **Read Access Token** from <https://www.themoviedb.org/settings/api> |
+OpenDroid isn't just another chatbot. It's a **fully autonomous AI agent** that lives on your Android phone and actually *does things* for you.
+
+> *"Check if it's going to rain tomorrow, and if so, text my wife that I'll be late and set an alarm for 6 PM."*
+
+OpenDroid will **plan** this as 3 steps, **execute** each one, **verify** the results, and **adapt** if anything fails — all without you lifting a finger.
 
 ---
 
-## 1 · Build
+## ✨ Features
+
+### 🧠 Autonomous Agent Engine
+| Capability | Description |
+|------------|-------------|
+| **Self-Planning** | Breaks complex commands into sequential steps with dependency tracking |
+| **Habit & Routine Detection** | Mines recurring daily app sequences (e.g. Gmail $\to$ Calendar $\to$ Slack at 9 AM) and offers one-click automated routines |
+| **Re-Evaluation** | Monitors execution results and dynamically replans when steps fail |
+| **Compound Intent Guard** | Smart detection of multi-action commands (e.g. "open WhatsApp *and* send message") |
+| **Contact Disambiguation** | 4-tier contact resolution with fuzzy matching and relationship aliases ("call dad") |
+
+### 🛠️ On-Device Model Manager (LiteRT-LM)
+| Capability | Description |
+|------------|-------------|
+| **Background Downloader** | Real network downloads (via WorkManager) with Pause/Resume, cellular support, speed tracking, and ETA |
+| **Secure Authentication** | Direct Android Keystore AES-GCM token storage to securely fetch gated Hugging Face models |
+| **Integrity Verification** | Computes SHA-256 hashes and verifies LiteRT engine loading compatibility before marking READY |
+| **Local Model Import** | Direct offline importing of catalog or freestanding custom `.task` / `.litertlm` files with JNI verification checks |
+
+### 📱 Full Device Control
+| Action | Examples |
+|--------|----------|
+| **System** | Brightness, WiFi, Bluetooth, Flashlight, DND, Volume, Screenshot |
+| **Communication** | WhatsApp messages, Telegram messages/channels (`@user`), Calls, SMS, Email drafts |
+| **Routines** | Morning briefings, agenda summaries, automated macro sequences |
+| **Productivity** | Screen extraction ("Read & Remember"), Alarms, Timers, Reminders, Calendar events, Notes |
+| **Navigation** | Google Maps directions, Uber/Ola booking |
+| **Media** | Play/pause music, YouTube search, camera |
+| **Finance** | UPI payments, bill splitting, currency conversion |
+| **Smart Home** | Google Home device control |
+
+### 👁️ Vision Engine & Screen Understanding
+Captures screenshots via Accessibility API and feeds them to vision-capable LLMs for real-time screen analysis and **"Read & Remember"** multimodal meeting/note extraction. Falls back to accessibility tree text-scraping on older devices.
+
+### 🗄️ 4-Tier Personal Knowledge Graph
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                 Personal Knowledge Graph                    │
+├──────────────┬──────────────┬────────────────┬──────────────┤
+│ ⚡ Level 1   │  🧠 Level 2  │   📈 Level 3   │  🔒 Level 4  │
+│  Temporary   │  Long-Term   │    Learned     │  Sensitive   │
+│   (Active    │  (Explicit   │    Patterns    │ (Keystore    │
+│    Plan)     │    Facts)    │  (Inferences)  │  Encrypted)  │
+└──────────────┴──────────────┴────────────────┴──────────────┘
+```
+
+### 🎙️ Voice Interface
+- **Offline wake word** detection — say *"OpenDroid"* to activate
+- **Speech-to-text** for hands-free commands
+- **Text-to-speech** with ElevenLabs premium voice support
+
+### 🎨 Premium UI
+Built with **Jetpack Compose** featuring a futuristic glassmorphic design:
+- Deep navy (`#080C10`) + Neon green (`#00FF88`) color system
+- Pulsing audio orb animation during listening
+- Live latency benchmarks for each provider
+- Dark mode by default
+
+### 🎬 Meet OpenDroid in 3D
+
+<p align="center">
+  <img src="assets/gemini_generated_video_90af62cc.mp4" alt="OpenDroid 3D Greeting" width="400px">
+</p>
+
+<p align="center">
+  <em>OpenDroid saying hi — rendered in 3D!</em>
+</p>
+
+> **Note:** If the video doesn't play inline on GitHub, [click here to download and watch it](assets/gemini_generated_video_90af62cc.mp4).
+
+### 📸 Screenshots
+
+<p align="center">
+  <img src="assets/screenshot/Screenshot_20260528-234508_OpenDroid.png" alt="Chat Screen" width="220px">
+  &nbsp;&nbsp;
+  <img src="assets/screenshot/Screenshot_20260528-234521_OpenDroid.png" alt="Plan Engine" width="220px">
+  &nbsp;&nbsp;
+  <img src="assets/screenshot/Screenshot_20260528-234535_OpenDroid.png" alt="Persistent Memory" width="220px">
+  &nbsp;&nbsp;
+  <img src="assets/screenshot/Screenshot_20260528-234615_OpenDroid.png" alt="Set Alarm" width="220px">
+</p>
+
+<p align="center">
+  <em>Chat &bull; Plan Engine &bull; Memory System &bull; Alarm Control</em>
+</p>
+
+---
+
+## 🏗️ Architecture
+
+Clean architecture with **Dagger-Hilt** dependency injection:
+
+```
+com.opendroid.ai
+│
+├── 🤖 accessibility/      App automators (WhatsApp, SMS, Calls)
+├── ⚡ actions/             60+ action executors across 10 modules
+├── 🧠 core/
+│   ├── agent/              AgentLoop, PlanManager, IntentClassifier, VisionEngine
+│   ├── llm/                13 LLM providers, fallback chain, prompt engine
+│   ├── memory/             4-tier memory system + notification intelligence
+│   ├── security/           Direct Keystore provider credentials + legacy plaintext migration
+│   ├── service/            Foreground service, notification listener, boot receiver
+│   └── voice/              Wake word, speech recognition, TTS engine
+│
+├── 💾 data/
+│   ├── db/                 Room database (7 DAOs, 7 entities, 3 migrations)
+│   ├── models/             Unified data models (Plan, Memory, ChatMessage)
+│   └── repository/         Repositories backed by Room & DataStore
+│
+├── 💉 di/                  Hilt modules (App, Database, LLM)
+└── 🎨 ui/
+    ├── theme/              Glassmorphic design system
+    ├── screens/            16 screens (Chat, Plan, Memory, Settings, etc.)
+    ├── viewmodel/          8 ViewModels
+    └── components/         Reusable Compose components
+```
+
+---
+
+## 🔌 Supported LLM Providers
+
+OpenDroid supports **13 LLM providers** with automatic failover:
+
+| Provider | Models | Type |
+|----------|--------|------|
+| 🟢 **Google Gemini** | Gemini 2.0 Flash, Pro, Nano | Cloud + On-device |
+| 🟣 **Anthropic Claude** | Claude Sonnet 4, Opus 4 | Cloud |
+| 🔵 **OpenAI** | GPT-4o, GPT-4.1, o3 | Cloud |
+| ⚡ **Groq** | LLaMA 3, Mixtral (ultra-fast) | Cloud |
+| 🔷 **DeepSeek** | DeepSeek V3, R1 | Cloud |
+| 🟠 **Mistral AI** | Mistral Large, Medium | Cloud |
+| 🌐 **OpenRouter** | 200+ models via unified API | Cloud |
+| 🤝 **Together AI** | Open-source model hosting | Cloud |
+| 🔴 **Cohere** | Command R+ | Cloud |
+| 🐙 **GitHub Copilot** | GPT-4.1, Claude via Copilot API | Cloud |
+| 🟩 **Opencode-Go** | Beam Free and other OpenCode Go models | Cloud |
+| 🏠 **Ollama** | Any local model (LLaMA, Phi, etc.) | Local |
+| 🔧 **Custom OpenAI** | Any OpenAI-compatible endpoint | Self-hosted |
+
+> **Smart Fallback**: If your primary provider fails, OpenDroid automatically tries the next available provider in the chain.
+
+---
+
+## ⚡️ Getting Started
+
+### Prerequisites
+- **JDK 21** — not newer. The project compiles against Java 21 (`jvmToolchain(21)`). `gradle/gradle-daemon-jvm.properties`
+  makes `./gradlew` select an installed JDK 21 automatically, so you do not have to
+  change `JAVA_HOME` — but a JDK 21 must be installed.
+- **Android SDK 35** (Android 15)
+
+### Build & Install
 
 ```bash
-git clone <this repo> tvhome && cd tvhome
+# Clone the repository
+git clone https://github.com/JMAN730/opendroid.git
+cd opendroid
 
-# local.properties is git-ignored — create it:
-cat > local.properties <<'EOF'
-sdk.dir=/path/to/Android/sdk
-TMDB_READ_TOKEN=eyJhbGciOi...your TMDB read token...
-INSTAGRAM_HANDLE=yourhandle   # optional, for the prayer screensaver
-EOF
+# Build debug APK
+./gradlew assembleDebug
 
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"   # JDK 21
-./gradlew :app:testReleaseUnitTest :app:assembleRelease
-# → app/build/outputs/apk/release/app-release.apk
+# APK output location
+# → app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Always install the release build.** It is minified with R8 and signed with the debug key so
-it installs directly. A debuggable Compose build is visibly slower on low-end TV hardware.
+### Required Permissions
+
+On first launch, OpenDroid will guide you through granting:
+
+| Permission | Why |
+|------------|-----|
+| 🔓 **Accessibility Service** | UI automation, screen reading, app control |
+| ⚙️ **Write Settings** | Toggle WiFi, Bluetooth, brightness |
+| 🎤 **Record Audio** | Wake word detection & voice commands |
+| 🔔 **Notification Access** | Smart notification reading & auto-reply |
+| 📱 **Post Notifications** | Foreground service status |
+
+### Configure LLM
+
+In **Settings**, add your API key for any supported provider. OpenDroid works best with:
+- **Gemini** (free tier available)
+- **Groq** (fastest inference)
+- **Ollama** (fully offline)
 
 ---
 
-## 2 · Install on the TV box
+## 🔒 Security
 
-Enable **Developer options → USB/Network debugging** on the box, then:
-
-```bash
-adb connect <box-ip>:5555          # or plug in USB
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
-
-### Make it the Home screen
-
-```bash
-adb shell cmd package set-home-activity com.hamad.tvhome/.MainActivity
-# The stock Google TV launcher outranks third-party launchers — disable it (reversible):
-adb shell pm disable-user --user 0 com.google.android.tvlauncher
-adb shell input keyevent KEYCODE_HOME
-```
-
-### Enable Control Center + App Switcher (system-wide)
-
-These run as an accessibility service in their own process, so they work over any app.
-
-```bash
-adb shell settings put secure enabled_accessibility_services \
-  com.hamad.tvhome/com.hamad.tvhome.system.SystemUiService
-adb shell settings put secure accessibility_enabled 1
-adb shell appops set com.hamad.tvhome GET_USAGE_STATS allow      # recent apps for the switcher
-```
-
-### Permissions for Settings (so it can change things directly)
-
-```bash
-adb shell pm grant com.hamad.tvhome android.permission.WRITE_SECURE_SETTINGS
-adb shell appops set com.hamad.tvhome WRITE_SETTINGS allow
-```
-
-### Choose the screensaver
-
-```bash
-# Prayer Times dashboard (over Aerial video):
-adb shell settings put secure screensaver_components \
-  com.hamad.tvhome/com.hamad.tvhome.dashboard.PrayerDashboardDream
-# …or plain Aerial:
-# com.hamad.tvhome/com.hamad.tvhome.aerial.AerialDreamService
-adb shell settings put secure screensaver_enabled 1
-
-# Preview it now:
-adb shell am start -n com.android.systemui/.Somnambulator
-```
-
-You can also pick the screensaver, its start delay and its options inside **Settings → Screen Saver**.
-
-### Optional: keep the clock correct after power cuts
-
-Boxes without an RTC battery boot at their factory date. With encrypted Private DNS enabled,
-that wrong date breaks DNS, so the clock can never sync. Point NTP at an IP address:
-
-```bash
-adb shell settings put global ntp_server 162.159.200.123   # time.cloudflare.com
-```
+Found a vulnerability? Please report it responsibly.
+See [SECURITY.md](docs/SECURITY.md) for details.
 
 ---
 
-## 3 · Remote control map
+## ⭐ Star History
 
-| Button | Action |
-|---|---|
-| D-pad | Move focus |
-| OK | Open / select |
-| Hold OK | Jiggle mode (reorder apps) / more options |
-| Back | Go up one level; on the Home tab bar it does nothing |
-| Home | Back to the Home tab |
-| Hold Home | Control Center |
-| Double-press Home | App Switcher |
-| Menu / Play-Pause | Action sheet for the focused app |
 
----
-
-## 4 · Configuration
-
-| What | Where |
-|---|---|
-| TMDB token | `local.properties` → `TMDB_READ_TOKEN`, exposed to code as `BuildConfig.TMDB_READ_TOKEN` |
-| Content region (Netflix/Prime rows) | Settings → Home Screen → Top Shelf Region, stored in `prefs/LauncherPrefs.kt` |
-| Prayer city & method | `prayer/PrayerTimes.kt` → `PrayerConfig.BaghdadJafari` (lat/lon, UTC offset, Fajr/Isha/Maghrib angles) |
-| Weather cities | `dashboard/DashboardData.kt` → `CITIES` (Open-Meteo, no key) |
-| Instagram account | `local.properties` → `INSTAGRAM_HANDLE=yourhandle` (blank = hidden) |
-| Hidden apps, click sounds, screensaver options | Settings app (stored in `LauncherPrefs`) |
+<a href="https://www.star-history.com/?repos=JMAN730%2Fopendroid&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&legend=top-left" />
+ </picture>
+</a>
+ 
 
 ---
 
-## 5 · Project structure
+## 📜 License
 
 ```
-app/src/main/java/com/hamad/tvhome/
-├── design/      tvOS design kit: TvType (HIG type scale), TvColors, TvDims, LiquidGlass, TvButton/TvRow
-├── ui/ home/    Home screen: tab bar, hero carousel, rows, app grid, focus motion, content repository
-├── search/      Search app: linear keyboard, results, product page
-├── settings/    Settings app: pages, icon tiles, system info readers
-├── system/      Accessibility service: Home-key router, Control Center, App Switcher overlays
-├── aerial/      Aerial screensaver: Apple catalogue (.tar/plist), ExoPlayer playback, TLS for Apple's CA
-├── dashboard/   Prayer-times screensaver: layout, weather + Instagram data, Arabic formatting
-├── prayer/      Offline prayer-time astronomy (PrayTimes algorithm) + schedule logic
-├── tmdb/        TMDB v3 client (trending, providers, search, details, title logos)
-├── prefs/       LauncherPrefs (shared settings, StateFlow)
-└── AppRepository, OrderStore, GridNav, MainActivity, HomeViewModel
-docs/HIG-tvOS.md   the binding design spec
-AGENTS.md          instructions for AI coding agents (also AGENTS.ar.md)
-docs/PROMPTS.md    the prompt playbook to rebuild this with an LLM (also PROMPTS.ar.md)
-docs/MASTER-PROMPT.md  one complete copyable prompt for the whole system (also MASTER-PROMPT.ar.md)
+Copyright 2026 OpenDroid Contributors
+Last Updated: August 18, 2026
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 ```
 
----
-
-## 6 · Data sources (real data only)
-
-| Data | Source | Notes |
-|---|---|---|
-| Movies & shows | TMDB API v3 | Requires attribution: *This product uses the TMDB API but is not endorsed or certified by TMDB.* |
-| Aerial videos | `sylvan.apple.com` (Apple's public tvOS feed) | Streamed, never redistributed. Apple's root CA is bundled for that host only. |
-| Prayer times | Computed on-device | PrayTimes algorithm, Jafari angles (Fajr 16°, Maghrib 4°, Isha 14°). Unit-tested against Aladhan to within 1 minute. |
-| Weather | Open-Meteo | Free, no key |
-| Instagram followers | Public profile page | Logged-out Instagram only exposes the rounded figure (e.g. "14K"). The exact count needs the official Instagram Graph API. |
-| Hijri date / Ramadan | ICU `IslamicCalendar` (Umm al-Qura) | |
-
-When a source fails, the UI hides that element. It never shows invented numbers.
 
 ---
 
-## 7 · Performance (measured on a 2 GB Android 9 box)
+<p align="center">
+  Made with ❤️ by <a href="https://github.com/JMAN730"><strong>JMAN730</strong></a>
+</p>
 
-| Metric | Result |
-|---|---|
-| Home at rest | **0 frames** rendered, 0 % CPU (no idle animations at all) |
-| Row navigation | ~2 % janky frames, p90 13–16 ms |
-| Tab switch | worst frame 24 ms. Pages are kept composed and prefetched; the focus pill slides. |
-| Prayer screensaver | redraws once a minute |
-
-How: graphicsLayer-only animations, ≤ 2 full-screen layers, pre-baked hero scrims, size-capped
-image decoding, and the accessibility service in its own process (`:system`), so key filtering
-never waits on the UI thread.
-
----
-
-## 8 · Tests
-
-```bash
-./gradlew :app:testReleaseUnitTest
-```
-
-The 64 unit tests cover grid navigation, row scrolling, prayer-time astronomy (vs Aladhan),
-prayer schedule, Arabic plural/number formatting, the Home-key router, recents ordering and Aerial
-catalogue parsing.
-
----
-
-## 9 · Uninstall / restore the stock launcher
-
-```bash
-adb shell pm enable com.google.android.tvlauncher
-adb shell settings put secure enabled_accessibility_services ""
-adb uninstall com.hamad.tvhome
-# packages removed with "pm uninstall --user 0 <pkg>" come back with:
-adb shell cmd package install-existing <pkg>
-```
-
----
-
-## 10 · Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| Hold Home / double Home stopped working after an update | `adb install -r` and `am force-stop` both unbind the accessibility service. Re-run the two `settings put secure …` commands; if it still doesn't bind, `adb reboot`. |
-| Screenshots of the screensaver show black video | Normal: Many TV boxes render video on a hardware plane that `screencap` can't see. Check on the TV, or use an emulator. |
-| `adb shell input keyevent` doesn't trigger Control Center | Injected keys bypass the accessibility key filter. Use the real remote (or `uinput` on an emulator). |
-| Clock shows 2017 after a power cut | See "keep the clock correct" above. |
-| Prayer card / dashboard hidden | The card hides itself while the system clock is unset (year < 2025), so it never shows wrong times. |
-
----
-
-## ⚠️ Before you publish this repo
-
-- **SF Pro / SF Arabic fonts** (`app/src/main/res/font/sf_*`) are Apple-licensed for Apple
-  platforms only. Remove them from any public fork and swap in an open font (e.g. Inter / IBM Plex
-  Sans Arabic) by changing `design/Tv.kt → TvFonts`.
-- `local.properties` holds your TMDB token and is git-ignored. Keep it that way.
-
-## License
-
-Personal project; no license granted yet. Add one before publishing.
+<p align="center">
+  <a href="https://github.com/JMAN730/opendroid">⭐ Star this repo</a> if OpenDroid has helped you!
+</p>
