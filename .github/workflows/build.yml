@@ -44,7 +44,7 @@ jobs:
   build:
     name: Build ${{ inputs.variant || 'release' }} APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.meta.outputs.version }}
       signed: ${{ steps.keystore.outputs.signed }}
@@ -62,6 +62,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages (Android 37)
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" ||           sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+
 
       - name: Read version
         id: meta
