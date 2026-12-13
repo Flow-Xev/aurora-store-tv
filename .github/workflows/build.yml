@@ -64,11 +64,15 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
-      - name: Install SDK packages (Android 37)
+      - name: Install Android 37 platform
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" ||           sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0"
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" 2>/dev/null \
+            || sdkmanager "platforms;android-37" "build-tools;36.1.0" 2>/dev/null \
+            || sdkmanager "platforms;android-37" 2>/dev/null \
+            || echo "::warning::android-37 not installed explicitly; letting AGP resolve"
 
 
       - name: Read version
