@@ -128,7 +128,7 @@ class ComposeActivity : FragmentActivity() {
                         if (localUI == UI.TV) {
                             // Keep content clear of TV overscan
                             Surface(modifier = Modifier.fillMaxSize()) {
-                                Box(Modifier.padding(horizontal = 24.dp, vertical = 14.dp)) {
+                                Box(Modifier.padding(horizontal = 40.dp, vertical = 22.dp)) {
                                     NavDisplay(startDestination = startDestination)
                                 }
                             }

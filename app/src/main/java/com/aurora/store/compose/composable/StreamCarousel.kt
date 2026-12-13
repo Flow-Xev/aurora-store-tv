@@ -32,6 +32,8 @@ import com.aurora.gplayapi.model.StreamCluster
 import com.aurora.store.R
 import com.aurora.store.compose.composable.app.AppListItem
 import com.aurora.store.compose.composable.app.LargeAppListItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -88,6 +90,7 @@ fun StreamCarousel(
         return
     }
 
+    val columns = tvColumnCount()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = lazyListState,
@@ -97,7 +100,10 @@ fun StreamCarousel(
     ) {
         if (clusters.size == 1) {
             val apps = clusters.first().apps
-            items(count = apps.size, key = { apps[it].id }) { index ->
+            columnItems(
+ count = apps.size,
+ columns = columns
+) { index ->
                 LargeAppListItem(
                     app = apps[index],
                     onClick = { onAppClick(apps[index]) }

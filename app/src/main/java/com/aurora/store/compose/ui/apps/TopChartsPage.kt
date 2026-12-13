@@ -36,6 +36,8 @@ import com.aurora.store.R
 import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.ShimmerAppRow
 import com.aurora.store.compose.composable.app.LargeAppListItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import com.aurora.store.data.model.ViewState
@@ -128,6 +130,7 @@ private fun TopChartsBody(
 
             cluster != null -> {
                 val apps = cluster.apps.distinctBy { it.id }
+                val columns = tvColumnCount()
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
@@ -137,7 +140,10 @@ private fun TopChartsBody(
                         vertical = dimensionResource(R.dimen.spacing_small)
                     )
                 ) {
-                    items(count = apps.size, key = { apps[it].id }) { index ->
+                    columnItems(
+ count = apps.size,
+ columns = columns
+) { index ->
                         LargeAppListItem(
                             app = apps[index],
                             onClick = { onAppClick(apps[index]) }

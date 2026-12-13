@@ -26,6 +26,8 @@ import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.SectionHeader
 import com.aurora.store.compose.composable.ShimmerUpdateItem
 import com.aurora.store.compose.composable.app.AppUpdateItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.data.model.DownloadStatus
 import com.aurora.store.data.room.download.Download
@@ -114,6 +116,7 @@ fun UpdatesScreen(
             }
 
             else -> {
+                val columns = tvColumnCount()
                 LazyColumn(
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -178,7 +181,8 @@ fun UpdatesScreen(
                             onNavigateTo = onNavigateTo,
                             onRequestUpdate = onRequestUpdate,
                             onCancelUpdate = onCancelUpdate,
-                            checkingPackages = checkingPackages
+                            checkingPackages = checkingPackages,
+                            columns = columns
                         )
                     }
 
@@ -215,7 +219,8 @@ fun UpdatesScreen(
                             onNavigateTo = onNavigateTo,
                             onRequestUpdate = onRequestUpdate,
                             onCancelUpdate = onCancelUpdate,
-                            checkingPackages = checkingPackages
+                            checkingPackages = checkingPackages,
+                            columns = columns
                         )
                     }
 
@@ -232,7 +237,8 @@ fun UpdatesScreen(
                             onNavigateTo = onNavigateTo,
                             onRequestUpdate = onRequestUpdate,
                             onCancelUpdate = onCancelUpdate,
-                            checkingPackages = checkingPackages
+                            checkingPackages = checkingPackages,
+                            columns = columns
                         )
                     }
 
@@ -272,12 +278,15 @@ private fun LazyListScope.updateItems(
     onNavigateTo: (Destination) -> Unit,
     onRequestUpdate: (Update) -> Unit,
     onCancelUpdate: (String) -> Unit,
-    checkingPackages: Set<String>
+    checkingPackages: Set<String>,
+    columns: Int
 ) {
-    items(
-        items = entries,
-        key = { "$keyPrefix-${it.key.packageName}" }
-    ) { (update, download) ->
+    columnItems(
+        count = entries.size,
+        columns = columns,
+        key = { "$keyPrefix-${entries[it].key.packageName}" }
+    ) { index ->
+        val (update, download) = entries[index]
         AppUpdateItem(
             update = update,
             download = download,

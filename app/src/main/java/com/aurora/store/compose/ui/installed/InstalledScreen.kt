@@ -49,6 +49,8 @@ import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.ScrollHint
 import com.aurora.store.compose.composable.TopAppBar
 import com.aurora.store.compose.composable.app.InstalledAppListItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
@@ -199,11 +201,12 @@ private fun ScreenContent(
                     } else {
                         val listState = rememberLazyListState()
                         Box(modifier = Modifier.fillMaxSize()) {
+                            val columns = tvColumnCount()
                             LazyColumn(state = listState) {
-                                items(
-                                    count = apps.itemCount,
-                                    key = apps.itemKey { it.packageName }
-                                ) { index ->
+                                columnItems(
+ count = apps.itemCount,
+ columns = columns
+) { index ->
                                     apps[index]?.let { app ->
                                         val meta = metadata[app.packageName]
                                         InstalledAppListItem(

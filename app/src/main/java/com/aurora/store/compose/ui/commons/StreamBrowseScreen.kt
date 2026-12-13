@@ -29,6 +29,8 @@ import com.aurora.store.compose.composable.ContainedLoadingIndicator
 import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.TopAppBar
 import com.aurora.store.compose.composable.app.LargeAppListItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
@@ -88,15 +90,16 @@ private fun ScreenContent(
                         message = stringResource(R.string.no_apps_available)
                     )
                 } else {
+                    val columns = tvColumnCount()
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(paddingValues)
                     ) {
-                        items(
-                            count = apps.itemCount,
-                            key = { Uuid.random().toString() }
-                        ) { index ->
+                        columnItems(
+ count = apps.itemCount,
+ columns = columns
+) { index ->
                             apps[index]?.let { app ->
                                 LargeAppListItem(
                                     app = app,

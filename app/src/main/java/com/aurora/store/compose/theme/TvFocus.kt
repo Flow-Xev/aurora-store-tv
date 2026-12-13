@@ -48,7 +48,7 @@ private class TvFocusNode(
         if (focused) {
             val radius = CornerRadius(12.dp.toPx())
             drawRoundRect(color.copy(alpha = 0.14f), cornerRadius = radius)
-            drawRoundRect(color, cornerRadius = radius, style = Stroke(3.dp.toPx()))
+            drawRoundRect(color, cornerRadius = radius, style = Stroke(4.dp.toPx()))
         }
     }
 }

@@ -53,6 +53,8 @@ import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.ScrollHint
 import com.aurora.store.compose.composable.SectionHeader
 import com.aurora.store.compose.composable.TopAppBar
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.compose.preview.FavouritePreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
@@ -227,6 +229,7 @@ private fun ScreenContent(
                     } else {
                         val listState = rememberLazyListState()
                         Box(modifier = Modifier.fillMaxSize()) {
+                            val columns = tvColumnCount()
                             LazyColumn(
                                 state = listState
                             ) {
@@ -253,10 +256,10 @@ private fun ScreenContent(
                                         }
                                     )
                                 }
-                                items(
-                                    count = favourites.itemCount,
-                                    key = favourites.itemKey { it.packageName }
-                                ) { index ->
+                                columnItems(
+ count = favourites.itemCount,
+ columns = columns
+) { index ->
                                     favourites[index]?.let { favourite ->
                                         FavouriteListItem(
                                             modifier = Modifier.animateItem(),

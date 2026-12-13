@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Larger targets and artwork for viewing from across the room -->
+<resources>
+    <dimen name="spacing_medium">16dp</dimen>
+    <dimen name="spacing_large">20dp</dimen>
+    <dimen name="spacing_xlarge">32dp</dimen>
+    <dimen name="icon_size_default">28dp</dimen>
+    <dimen name="icon_size_category">40dp</dimen>
+    <dimen name="icon_size_small">64dp</dimen>
+    <dimen name="icon_size_medium">72dp</dimen>
+    <dimen name="icon_size">88dp</dimen>
+    <dimen name="icon_size_large">96dp</dimen>
+    <dimen name="icon_size_cluster">120dp</dimen>
+    <dimen name="icon_size_avatar">136dp</dimen>
+    <dimen name="screenshot_height">288dp</dimen>
+    <dimen name="screenshot_width">162dp</dimen>
+    <dimen name="screenshot_height_mini">160dp</dimen>
+    <dimen name="screenshot_width_mini">90dp</dimen>
+    <dimen name="height_button">64dp</dimen>
+    <dimen name="width_button">260dp</dimen>
+    <dimen name="height_chip">60dp</dimen>
+    <dimen name="height_header">48dp</dimen>
+    <dimen name="radius_medium">16dp</dimen>
+</resources>

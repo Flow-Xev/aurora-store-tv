@@ -6,12 +6,17 @@
 
 package com.aurora.store.compose.ui.search
 
+import android.content.Intent
+import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,19 +31,25 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AppBarWithSearch
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExpandedDockedSearchBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.rememberSearchBarState
@@ -63,6 +74,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.dimensionResource
@@ -89,6 +101,8 @@ import com.aurora.store.compose.composable.Placeholder
 import com.aurora.store.compose.composable.ScrollHint
 import com.aurora.store.compose.composable.SearchSuggestionListItem
 import com.aurora.store.compose.composable.app.LargeAppListItem
+import com.aurora.store.compose.composable.columnItems
+import com.aurora.store.compose.composable.tvColumnCount
 import com.aurora.store.compose.composition.LocalUI
 import com.aurora.store.compose.composition.UI
 import com.aurora.store.compose.navigation.Destination
@@ -96,12 +110,14 @@ import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import com.aurora.store.compose.ui.details.AppDetailsScreen
 import com.aurora.store.data.model.SearchFilter
+import com.aurora.store.util.Preferences
+import com.aurora.store.util.save
 import com.aurora.store.viewmodel.search.SearchViewModel
+import kotlin.random.Random
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.random.Random
-import kotlin.uuid.Uuid
 
 @Composable
 fun SearchScreen(
@@ -141,7 +157,11 @@ private fun ScreenContent(
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     var isSearching by rememberSaveable { mutableStateOf(false) }
 
-    val scaffoldNavigator = rememberListDetailPaneScaffoldNavigator<String>()
+    // On TV an empty detail pane would leave half the screen blank
+    var directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    if (LocalUI.current == UI.TV) directive = directive.copy(maxHorizontalPartitions = 1)
+    val scaffoldNavigator =
+        rememberListDetailPaneScaffoldNavigator<String>(scaffoldDirective = directive)
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(key1 = textFieldState) {
@@ -284,14 +304,15 @@ private fun ScreenContent(
                         } else {
                             val listState = rememberLazyListState()
                             Box(modifier = Modifier.fillMaxSize()) {
+                                val columns = tvColumnCount()
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    items(
-                                        count = results.itemCount,
-                                        key = { Uuid.random().toString() }
-                                    ) { index ->
+                                    columnItems(
+ count = results.itemCount,
+ columns = columns
+) { index ->
                                         results[index]?.let { app ->
                                             LargeAppListItem(
                                                 app = app,
@@ -349,6 +370,8 @@ private fun ScreenContent(
     )
 }
 
+private const val RECENT_SEARCHES = "TV_RECENT_SEARCHES"
+
 /**
  * Inline search field for remotes and keyboards: OK opens the on-screen keyboard, the keyboard's
  * search key (or Enter) submits, and Up/Down always leave the field instead of getting stuck.
@@ -367,11 +390,49 @@ private fun TvSearchBar(
         if (state.text.isEmpty()) runCatching { focusRequester.requestFocus() }
     }
 
+    val context = LocalContext.current
+    var recents by remember {
+        mutableStateOf(
+            Preferences.getString(context, RECENT_SEARCHES).lines().filter { it.isNotBlank() }
+        )
+    }
+
+    fun search(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        recents = (listOf(trimmed) + recents.filterNot { it.equals(trimmed, true) }).take(8)
+        context.save(RECENT_SEARCHES, recents.joinToString("\n"))
+        onSearch(trimmed)
+    }
+
+    val voiceIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+        )
+    }
+    // Not every TV ships a speech recognizer, so the button only shows where one exists
+    val hasVoice = remember { voiceIntent.resolveActivity(context.packageManager) != null }
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.let { search(it) }
+    }
+
     Column(modifier = Modifier.padding(dimensionResource(R.dimen.spacing_medium))) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(
+                dimensionResource(R.dimen.spacing_medium)
+            )
+        ) {
         OutlinedTextField(
             state = state,
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .focusRequester(focusRequester)
                 .onPreviewKeyEvent {
                     val down = it.type == KeyEventType.KeyDown
@@ -384,6 +445,16 @@ private fun TvSearchBar(
                         Key.DirectionUp -> {
                             if (down) focusManager.moveFocus(FocusDirection.Up)
                             true
+                        }
+
+                        // Leave the field once the cursor has nowhere further to go
+                        Key.DirectionRight -> {
+                            if (state.selection.end < state.text.length) {
+                                false
+                            } else {
+                                if (down) focusManager.moveFocus(FocusDirection.Right)
+                                true
+                            }
                         }
 
                         Key.DirectionCenter -> {
@@ -402,14 +473,54 @@ private fun TvSearchBar(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onKeyboardAction = {
                 keyboard?.hide()
-                onSearch(state.text.toString())
+                search(state.text.toString())
                 focusManager.moveFocus(FocusDirection.Down)
             }
         )
+            if (hasVoice) {
+                Button(onClick = { runCatching { voiceLauncher.launch(voiceIntent) } }) {
+                    Text(stringResource(R.string.search_voice))
+                }
+            }
+            if (state.text.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        state.setTextAndPlaceCursorAtEnd("")
+                        focusRequester.requestFocus()
+                    }
+                ) { Text(stringResource(R.string.search_clear)) }
+            }
+        }
+        if (state.text.isEmpty() && recents.isNotEmpty()) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(
+                    dimensionResource(R.dimen.spacing_small)
+                )
+            ) {
+                items(recents.size) { index ->
+                    AssistChip(
+                        onClick = {
+                            state.setTextAndPlaceCursorAtEnd(recents[index])
+                            search(recents[index])
+                        },
+                        label = { Text(recents[index]) }
+                    )
+                }
+                item {
+                    TextButton(
+                        onClick = {
+                            recents = emptyList()
+                            context.save(RECENT_SEARCHES, "")
+                            focusRequester.requestFocus()
+                        }
+                    ) { Text(stringResource(R.string.search_clear_history)) }
+                }
+            }
+        }
         suggestions.forEach { suggestion ->
             SearchSuggestionListItem(
                 searchSuggestion = suggestion,
-                onClick = { query -> onSearch(query) },
+                onClick = { query -> search(query) },
                 onAction = { query -> state.setTextAndPlaceCursorAtEnd(query.trim()) }
             )
         }

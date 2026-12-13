@@ -28,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.aurora.store.util.PackageUtil
 import com.aurora.store.util.Preferences
@@ -82,16 +84,20 @@ fun AuroraTheme(content: @Composable () -> Unit) {
         BrandDarkColorScheme
     }
 
+    val isTv = remember { PackageUtil.isTv(context) }
+    // Living-room screens default to dark; an explicit light theme is still honored
+    val systemDark = isTv || isSystemInDarkTheme()
+
     val colorScheme = when (themeStyle) {
         1 -> lightScheme
         2 -> darkScheme
-        else -> if (isSystemInDarkTheme()) darkScheme else lightScheme
+        else -> if (systemDark) darkScheme else lightScheme
     }
 
     val darkTheme = when (themeStyle) {
         1 -> false
         2 -> true
-        else -> isSystemInDarkTheme()
+        else -> systemDark
     }
 
     /**
@@ -118,11 +124,11 @@ fun AuroraTheme(content: @Composable () -> Unit) {
         }
     }
 
-    val isTv = remember { PackageUtil.isTv(context) }
-
     MaterialExpressiveTheme(colorScheme = colorScheme) {
         if (isTv) {
+            val density = LocalDensity.current
             CompositionLocalProvider(
+                LocalDensity provides Density(density.density, density.fontScale * 1.15f),
                 LocalIndication provides TvFocusIndication(colorScheme.primary),
                 LocalRippleConfiguration provides RippleConfiguration(
                     color = colorScheme.primary,

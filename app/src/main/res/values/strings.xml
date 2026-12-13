@@ -763,4 +763,7 @@
     <string name="pref_shizuku_default_title">Use Shizuku Installer app</string>
     <string name="pref_shizuku_default_summary">Default when the app is installed. Otherwise the system install popup is shown.</string>
     <string name="shizuku_installer_app_missing">Shizuku Installer app is not installed, so the system popup will be used.</string>
+    <string name="search_voice">Voice search</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_clear_history">Clear history</string>
 </resources>
