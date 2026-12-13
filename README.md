@@ -1,283 +1,141 @@
-<p align="center">
-  <img src="assets/backgroundremoved.png" alt="OpenDroid Logo" width="200px">
-</p>
+# Aurora Store
 
-<h1 align="center">OpenDroid</h1>
+Aurora Store enables you to search and download apps from the official Google Play store. You can check app descriptions, screenshots, updates, reviews, and download the APK directly from Google Play to your device. 
 
-<p align="center">
-  <strong>🤖 The Open-Source Autonomous AI Agent for Android</strong>
-</p>
+To use Aurora Store, log in using Google Play account, when you first open and configure Aurora Store.
 
-<p align="center">
-  <em>Your phone. Your rules. Your AI.</em>
-</p>
+Unlike a traditional app store, Aurora Store does not own, license or distribute any apps. All apps, app descriptions, screenshots and other content in Aurora Store are directly accessed, downloaded and/or displayed from Google Play. 
 
-<p align="center">
-  <a href="https://github.com/JMAN730/opendroid/releases"><img src="https://img.shields.io/github/v/release/JMAN730/opendroid?style=for-the-badge&color=00FF88&labelColor=0D1117&logo=android&logoColor=white" alt="Release"></a>
-  <a href="https://github.com/JMAN730/opendroid/stargazers"><img src="https://img.shields.io/github/stars/JMAN730/opendroid?style=for-the-badge&color=FFD700&labelColor=0D1117&logo=github&logoColor=white" alt="Stars"></a>
-  <a href="https://github.com/JMAN730/opendroid/blob/main/LICENSE"><img src="https://img.shields.io/github/license/JMAN730/opendroid?style=for-the-badge&color=00BFFF&labelColor=0D1117" alt="License"></a>
-  <a href="https://discord.gg/knRMyFmvpp"><img src="https://img.shields.io/badge/Discord-Join%20Us-5865F2?style=for-the-badge&logo=discord&logoColor=white&labelColor=0D1117" alt="Discord"></a>
-</p>
+Aurora Store works exactly like a door or a browser, allowing you to log in to your Google Play account and find the apps from Google Play. 
 
-<p align="center">
-  <a href="https://www.producthunt.com/products/opendroid?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-opendroid" target="_blank" rel="noopener noreferrer"><img alt="Opendroid  - Autonomous A.I agent for Android. | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1205420&amp;theme=light&amp;t=1784972318707"></a>
-</p>
+*_Please note that Aurora Store does not have any approval, sponsorship or authorization from Google, Google Play, any apps downloaded through Aurora Store or any app developers; neither does Aurora Store have any affiliation, cooperation or connection with them._*
 
-<p align="center">
-  <a href="#-features">Features</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#%EF%B8%8F-getting-started">Get Started</a> •
-  <a href="#-supported-llm-providers">Providers</a> •
-  <a href="#-license">License</a>
-</p>
+[<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="90">](https://f-droid.org/packages/com.aurora.store/)
+[<img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height="90">](https://apt.izzysoft.de/fdroid/index/apk/com.aurora.store)
 
----
+## Features
 
-## 🎯 What is OpenDroid?
+- FOSS: Has GPLv3 licence
+- Beautiful design: Built upon latest Material 3 guidelines
+- Account login: You can login with either personal or an anonymous account
+- Device & Locale spoofing: Change your device and/or locale to access geo locked apps
+- [Exodus Privacy](https://exodus-privacy.eu.org/) integration: Instantly see trackers in app
+- [Plexus](https://plexus.techlore.tech/) integration: Instantly see app compatibility without Google Play Services or with microG
+- Updates blacklisting: Ignore updates for specific apps
+- Download manager
+- Manual downloads: allows you to download older version of apps, provided
+  - The APKs are available with Google
+  - You know the version codes for older versions 
 
-OpenDroid isn't just another chatbot. It's a **fully autonomous AI agent** that lives on your Android phone and actually *does things* for you.
+## Limitations
 
-> *"Check if it's going to rain tomorrow, and if so, text my wife that I'll be late and set an alarm for 6 PM."*
+- The underlying API used is reversed engineered from the Google Play Store, changes on side may break it.
+- Provides only base minimum features
+  - Can not download or update paid apps.
+  - Can not update apps/games with [Play Asset Delivery](https://developer.android.com/guide/playcore/asset-delivery)
+- Multiple in-app features are not available if logged in as Anonymous.
+  - Library
+  - Purchase History
+  - Editor's choice
+  - Beta Programs
+  - Review Add/Update
+- Token dispenser server is not super reliable, downtimes are expected.  
 
-OpenDroid will **plan** this as 3 steps, **execute** each one, **verify** the results, and **adapt** if anything fails — all without you lifting a finger.
+## AI Usage
 
----
+Aurora Store is developed with the help of AI tooling. Here is what that means.
 
-## ✨ Features
+**In this project**
 
-### 🧠 Autonomous Agent Engine
-| Capability | Description |
-|------------|-------------|
-| **Self-Planning** | Breaks complex commands into sequential steps with dependency tracking |
-| **Habit & Routine Detection** | Mines recurring daily app sequences (e.g. Gmail $\to$ Calendar $\to$ Slack at 9 AM) and offers one-click automated routines |
-| **Re-Evaluation** | Monitors execution results and dynamically replans when steps fail |
-| **Compound Intent Guard** | Smart detection of multi-action commands (e.g. "open WhatsApp *and* send message") |
-| **Contact Disambiguation** | 4-tier contact resolution with fuzzy matching and relationship aliases ("call dad") |
+- AI assistance is used in day to day development: writing and refactoring code,
+  reviewing diffs, and drafting documentation.
+- Nothing gets merged that a maintainer has not read, understood and tested.
+  Generated code is a starting point, not a finished result.
+- Accountability does not change. Whatever ships in Aurora Store is the
+  maintainers' responsibility, no matter how it was written.
 
-### 🛠️ On-Device Model Manager (LiteRT-LM)
-| Capability | Description |
-|------------|-------------|
-| **Background Downloader** | Real network downloads (via WorkManager) with Pause/Resume, cellular support, speed tracking, and ETA |
-| **Secure Authentication** | Direct Android Keystore AES-GCM token storage to securely fetch gated Hugging Face models |
-| **Integrity Verification** | Computes SHA-256 hashes and verifies LiteRT engine loading compatibility before marking READY |
-| **Local Model Import** | Direct offline importing of catalog or freestanding custom `.task` / `.litertlm` files with JNI verification checks |
+**In contributions**
 
-### 📱 Full Device Control
-| Action | Examples |
-|--------|----------|
-| **System** | Brightness, WiFi, Bluetooth, Flashlight, DND, Volume, Screenshot |
-| **Communication** | WhatsApp messages, Telegram messages/channels (`@user`), Calls, SMS, Email drafts |
-| **Routines** | Morning briefings, agenda summaries, automated macro sequences |
-| **Productivity** | Screen extraction ("Read & Remember"), Alarms, Timers, Reminders, Calendar events, Notes |
-| **Navigation** | Google Maps directions, Uber/Ola booking |
-| **Media** | Play/pause music, YouTube search, camera |
-| **Finance** | UPI payments, bill splitting, currency conversion |
-| **Smart Home** | Google Home device control |
+- You are welcome to use AI tooling on your contributions. Just mention it in the
+  merge request description.
+- You are still responsible for what you send. Be ready to explain how your change
+  works, and to show that you built and tested it yourself.
+- Merge requests and issue reports that are plainly unreviewed model output (calls
+  to APIs that do not exist, unrelated changes, made up bug reports) will be closed
+  without review.
 
-### 👁️ Vision Engine & Screen Understanding
-Captures screenshots via Accessibility API and feeds them to vision-capable LLMs for real-time screen analysis and **"Read & Remember"** multimodal meeting/note extraction. Falls back to accessibility tree text-scraping on older devices.
+## Downloads
 
-### 🗄️ 4-Tier Personal Knowledge Graph
+Please only download the latest stable releases from one of these sources:
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                 Personal Knowledge Graph                    │
-├──────────────┬──────────────┬────────────────┬──────────────┤
-│ ⚡ Level 1   │  🧠 Level 2  │   📈 Level 3   │  🔒 Level 4  │
-│  Temporary   │  Long-Term   │    Learned     │  Sensitive   │
-│   (Active    │  (Explicit   │    Patterns    │ (Keystore    │
-│    Plan)     │    Facts)    │  (Inferences)  │  Encrypted)  │
-└──────────────┴──────────────┴────────────────┴──────────────┘
-```
+- [Official website](https://auroraoss.com/)
+- [GitLab Releases](https://gitlab.com/AuroraOSS/AuroraStore/-/releases)
+- [IzzyOnDroid](https://apt.izzysoft.de/fdroid/index/apk/com.aurora.store) (reproducible)
+- [F-Droid](https://f-droid.org/packages/com.aurora.store/) (signed by F-Droid, [more details](https://f-droid.org/docs/Signing_Process/))
+- [App Gallery](https://appgallery.huawei.com/app/C110907863) (limited to certain countries)
 
-### 🎙️ Voice Interface
-- **Offline wake word** detection — say *"OpenDroid"* to activate
-- **Speech-to-text** for hands-free commands
-- **Text-to-speech** with ElevenLabs premium voice support
+You can also get latest debug builds signed with AOSP test keys for testing latest changes from our [GitLab Package Registry](https://gitlab.com/AuroraOSS/AuroraStore/-/packages/24103616).
 
-### 🎨 Premium UI
-Built with **Jetpack Compose** featuring a futuristic glassmorphic design:
-- Deep navy (`#080C10`) + Neon green (`#00FF88`) color system
-- Pulsing audio orb animation during listening
-- Live latency benchmarks for each provider
-- Dark mode by default
+## Certificate Fingerprints
 
-### 🎬 Meet OpenDroid in 3D
+- SHA1: 94:42:75:D7:59:8B:C0:3E:48:85:06:06:42:25:A7:19:90:A2:22:02
+- SHA256: 4C:62:61:57:AD:02:BD:A3:40:1A:72:63:55:5F:68:A7:96:63:FC:3E:13:A4:D4:36:9A:12:57:09:41:AA:28:0F
 
-<p align="center">
-  <img src="assets/gemini_generated_video_90af62cc.mp4" alt="OpenDroid 3D Greeting" width="400px">
-</p>
+## Support
 
-<p align="center">
-  <em>OpenDroid saying hi — rendered in 3D!</em>
-</p>
+Aurora Store v4 is still in on-going development! Bugs are to be expected! Any bug reports are appreciated.
+Please visit [Aurora Wiki](https://gitlab.com/AuroraOSS/AuroraStore/-/wikis/home) for FAQs.
 
-> **Note:** If the video doesn't play inline on GitHub, [click here to download and watch it](assets/gemini_generated_video_90af62cc.mp4).
+- [Telegram](https://t.me/AuroraSupport)
+- [XDA Developers](https://forum.xda-developers.com/t/app-5-0-aurora-store-open-source-google-play-client.3739733/)
 
-### 📸 Screenshots
+## Permissions
 
-<p align="center">
-  <img src="assets/screenshot/Screenshot_20260528-234508_OpenDroid.png" alt="Chat Screen" width="220px">
-  &nbsp;&nbsp;
-  <img src="assets/screenshot/Screenshot_20260528-234521_OpenDroid.png" alt="Plan Engine" width="220px">
-  &nbsp;&nbsp;
-  <img src="assets/screenshot/Screenshot_20260528-234535_OpenDroid.png" alt="Persistent Memory" width="220px">
-  &nbsp;&nbsp;
-  <img src="assets/screenshot/Screenshot_20260528-234615_OpenDroid.png" alt="Set Alarm" width="220px">
-</p>
+- `android.permission.INTERNET` to download and install/update apps from the Google Play servers
+- `android.permission.ACCESS_NETWORK_STATE` to check internet availability
+- `android.permission.FOREGROUND_SERVICE` to download apps without interruption
+- `android.permission.FOREGROUND_SERVICE_DATA_SYNC` to download apps without interruption
+- `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to auto-update apps without interruption (optional)
+- `android.permission.MANAGE_EXTERNAL_STORAGE` to access the OBB directory to download APK expansion files for games or large apps
+- `android.permission.READ_EXTERNAL_STORAGE` to access the OBB directory to download APK expansion files for games or large apps
+- `android.permission.WRITE_EXTERNAL_STORAGE` to access the OBB directory to download APK expansion files for games or large apps
+- `android.permission.QUERY_ALL_PACKAGES` to check updates for all installed apps
+- `android.permission.REQUEST_INSTALL_PACKAGES` to install and update apps
+- `android.permission.REQUEST_DELETE_PACKAGES` to uninstall apps
+- `android.permission.ENFORCE_UPDATE_OWNERSHIP` to silently update apps
+- `android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION` to silently update apps
+- `android.permission.POST_NOTIFICATIONS` to notify user about ongoing downloads, available updates, and errors (optional)
+- `android.permission.USE_CREDENTIALS` to allow users to sign into their personal Google account via microG
 
-<p align="center">
-  <em>Chat &bull; Plan Engine &bull; Memory System &bull; Alarm Control</em>
-</p>
+## Screenshots
 
----
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/screenshot-01.png" height="400">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/screenshot-03.png" height="400">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/screenshot-07.png" height="400">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/screenshot-08.png" height="400">
 
-## 🏗️ Architecture
+## Translations
 
-Clean architecture with **Dagger-Hilt** dependency injection:
+Don't see your preferred language? Click on the widget below to help translate Aurora Store!
 
-```
-com.opendroid.ai
-│
-├── 🤖 accessibility/      App automators (WhatsApp, SMS, Calls)
-├── ⚡ actions/             60+ action executors across 10 modules
-├── 🧠 core/
-│   ├── agent/              AgentLoop, PlanManager, IntentClassifier, VisionEngine
-│   ├── llm/                13 LLM providers, fallback chain, prompt engine
-│   ├── memory/             4-tier memory system + notification intelligence
-│   ├── security/           Direct Keystore provider credentials + legacy plaintext migration
-│   ├── service/            Foreground service, notification listener, boot receiver
-│   └── voice/              Wake word, speech recognition, TTS engine
-│
-├── 💾 data/
-│   ├── db/                 Room database (7 DAOs, 7 entities, 3 migrations)
-│   ├── models/             Unified data models (Plan, Memory, ChatMessage)
-│   └── repository/         Repositories backed by Room & DataStore
-│
-├── 💉 di/                  Hilt modules (App, Database, LLM)
-└── 🎨 ui/
-    ├── theme/              Glassmorphic design system
-    ├── screens/            16 screens (Chat, Plan, Memory, Settings, etc.)
-    ├── viewmodel/          8 ViewModels
-    └── components/         Reusable Compose components
-```
-
----
-
-## 🔌 Supported LLM Providers
-
-OpenDroid supports **13 LLM providers** with automatic failover:
-
-| Provider | Models | Type |
-|----------|--------|------|
-| 🟢 **Google Gemini** | Gemini 2.0 Flash, Pro, Nano | Cloud + On-device |
-| 🟣 **Anthropic Claude** | Claude Sonnet 4, Opus 4 | Cloud |
-| 🔵 **OpenAI** | GPT-4o, GPT-4.1, o3 | Cloud |
-| ⚡ **Groq** | LLaMA 3, Mixtral (ultra-fast) | Cloud |
-| 🔷 **DeepSeek** | DeepSeek V3, R1 | Cloud |
-| 🟠 **Mistral AI** | Mistral Large, Medium | Cloud |
-| 🌐 **OpenRouter** | 200+ models via unified API | Cloud |
-| 🤝 **Together AI** | Open-source model hosting | Cloud |
-| 🔴 **Cohere** | Command R+ | Cloud |
-| 🐙 **GitHub Copilot** | GPT-4.1, Claude via Copilot API | Cloud |
-| 🟩 **Opencode-Go** | Beam Free and other OpenCode Go models | Cloud |
-| 🏠 **Ollama** | Any local model (LLaMA, Phi, etc.) | Local |
-| 🔧 **Custom OpenAI** | Any OpenAI-compatible endpoint | Self-hosted |
-
-> **Smart Fallback**: If your primary provider fails, OpenDroid automatically tries the next available provider in the chain.
-
----
-
-## ⚡️ Getting Started
-
-### Prerequisites
-- **JDK 21** — not newer. The project compiles against Java 21 (`jvmToolchain(21)`). `gradle/gradle-daemon-jvm.properties`
-  makes `./gradlew` select an installed JDK 21 automatically, so you do not have to
-  change `JAVA_HOME` — but a JDK 21 must be installed.
-- **Android SDK 35** (Android 15)
-
-### Build & Install
-
-```bash
-# Clone the repository
-git clone https://github.com/JMAN730/opendroid.git
-cd opendroid
-
-# Build debug APK
-./gradlew assembleDebug
-
-# APK output location
-# → app/build/outputs/apk/debug/app-debug.apk
-```
-
-### Required Permissions
-
-On first launch, OpenDroid will guide you through granting:
-
-| Permission | Why |
-|------------|-----|
-| 🔓 **Accessibility Service** | UI automation, screen reading, app control |
-| ⚙️ **Write Settings** | Toggle WiFi, Bluetooth, brightness |
-| 🎤 **Record Audio** | Wake word detection & voice commands |
-| 🔔 **Notification Access** | Smart notification reading & auto-reply |
-| 📱 **Post Notifications** | Foreground service status |
-
-### Configure LLM
-
-In **Settings**, add your API key for any supported provider. OpenDroid works best with:
-- **Gemini** (free tier available)
-- **Groq** (fastest inference)
-- **Ollama** (fully offline)
-
----
-
-## 🔒 Security
-
-Found a vulnerability? Please report it responsibly.
-See [SECURITY.md](docs/SECURITY.md) for details.
-
----
-
-## ⭐ Star History
-
-
-<a href="https://www.star-history.com/?repos=JMAN730%2Fopendroid&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=JMAN730/opendroid&type=date&legend=top-left" />
- </picture>
+<a href="https://hosted.weblate.org/engage/aurora-store/">
+  <img src="https://hosted.weblate.org/widgets/aurora-store/-/287x66-grey.png" alt="Translation status" />
 </a>
- 
 
----
+## Donations
 
-## 📜 License
+You can support Aurora Store's development financially via options below. For more options, checkout the **About** page within the Aurora Store.
 
-```
-Copyright 2026 OpenDroid Contributors
-Last Updated: August 18, 2026
+[![Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/whyorean)
+<a href="https://www.paypal.com/paypalme/AuroraDev">
+  <img src="https://www.paypalobjects.com/webstatic/mktg/logo/AM_mc_vs_dc_ae.jpg" height="45" alt="PayPal">
+</a>
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+## Project references
 
-    http://www.apache.org/licenses/LICENSE-2.0
+Aurora Store is based on these projects
 
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-```
-
-
----
-
-<p align="center">
-  Made with ❤️ by <a href="https://github.com/JMAN730"><strong>JMAN730</strong></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/JMAN730/opendroid">⭐ Star this repo</a> if OpenDroid has helped you!
-</p>
+- [YalpStore](https://github.com/yeriomin/YalpStore)
+- [AppCrawler](https://github.com/Akdeniz/google-play-crawler)
+- [Raccoon](https://github.com/onyxbits/raccoon4)
+- [SAI](https://github.com/Aefyr/SAI)

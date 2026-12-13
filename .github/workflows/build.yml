@@ -57,7 +57,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -71,7 +71,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          echo "Flix Launcher $version ($code)"
+          echo "Aurora Store TV $version ($code)"
 
       - name: Prepare release keystore
         id: keystore
@@ -107,9 +107,13 @@ jobs:
         run: |
           variant="${{ inputs.variant || 'release' }}"
           tasks=""
-          [[ "$variant" == release || "$variant" == both ]] && tasks="$tasks assembleRelease"
-          [[ "$variant" == debug   || "$variant" == both ]] && tasks="$tasks assembleDebug"
+          [[ "$variant" == release || "$variant" == both ]] && tasks="$tasks assembleVanillaRelease"
+          [[ "$variant" == debug   || "$variant" == both ]] && tasks="$tasks assembleVanillaDebug"
           extra=""
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
+            printf 'KEY_ALIAS=%s\nKEY_PASSWORD=%s\nSTORE_FILE=%s\n' "$FLIX_KEYALIAS" "$FLIX_STOREPASSWORD" "$FLIX_STOREFILE" > signing.properties
+            cp signing.properties app/signing.properties
+          fi
           [ "${{ steps.keystore.outputs.signed }}" != "true" ] && extra="-PallowDebugSigning"
           ./gradlew $tasks $extra --stacktrace
 
@@ -118,7 +122,7 @@ jobs:
         run: |
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           mkdir -p dist
-          name="flix-launcher-v${{ steps.meta.outputs.version }}"
+          name="aurora-store-tv-v${{ steps.meta.outputs.version }}"
           for apk in $(find app/build/outputs/apk -name '*.apk'); do
             type=$(basename "$(dirname "$apk")")
             out="dist/${name}-${type}.apk"
@@ -132,20 +136,20 @@ jobs:
       - name: Job summary
         run: |
           {
-            echo "### Flix Launcher v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.code }}, ${{ steps.meta.outputs.short }})"
+            echo "### Aurora Store TV v${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.code }}, ${{ steps.meta.outputs.short }})"
             echo "Release-signed: **${{ steps.keystore.outputs.signed }}**"
             echo '```'; cat dist/SHA256SUMS.txt; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flix-launcher-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short }}
+          name: aurora-store-tv-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.short }}
           path: dist/
           retention-days: 30
 
       - name: Remove keystore
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.keystore"
+        run: rm -f "$RUNNER_TEMP/release.keystore" signing.properties app/signing.properties
 
   publish:
     name: Publish GitHub Release
@@ -170,7 +174,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Flix Launcher ${{ steps.tag.outputs.tag }}
+          name: Aurora Store TV ${{ steps.tag.outputs.tag }}
           prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: true
           files: |
