@@ -56,7 +56,11 @@ fun AppListItem(modifier: Modifier = Modifier, app: App, onClick: () -> Unit = {
     // On TV the focused card lifts, so it stands out from its neighbors
     val isTv = LocalUI.current == UI.TV
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (isTv && focused) 1.08f else 1f, label = "tvFocus")
+    val scale by animateFloatAsState(
+        targetValue = if (isTv && focused) 1.08f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 120),
+        label = "tvFocus"
+    )
 
     Column(
         modifier = modifier

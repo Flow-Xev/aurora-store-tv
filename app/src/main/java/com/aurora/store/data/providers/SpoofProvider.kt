@@ -16,6 +16,7 @@ import com.aurora.gplayapi.android.NativeDeviceProperties
 import com.aurora.gplayapi.device.DeviceProfile
 import com.aurora.gplayapi.device.DeviceRegistry
 import com.aurora.store.R
+import com.aurora.store.util.PackageUtil
 import com.aurora.store.util.Preferences
 import com.aurora.store.util.Preferences.PREFERENCE_DOWNLOAD_SYSTEM_LANGUAGES
 import com.aurora.store.util.Preferences.PREFERENCE_LANGUAGES
@@ -107,7 +108,9 @@ class SpoofProvider @Inject constructor(
         properties.setProperty("GSF.version", PINNED_GSF_VERSION)
         properties.setProperty("Vending.version", PINNED_VENDING_VERSION)
         properties.setProperty("Vending.versionString", PINNED_VENDING_VERSION_STRING)
-        if (isHuawei) stripHuaweiProperties(properties) else properties
+        if (isHuawei) stripHuaweiProperties(properties)
+        if (PackageUtil.isTv(context)) presentTvAsTouchDevice(properties)
+        properties
     }
 
     /** Play request languages, primary first; the rest are fetched as extra language splits. */
@@ -220,6 +223,35 @@ class SpoofProvider @Inject constructor(
                 versionStrings[vendingVersionIndex]
             )
         }
+    }
+
+    /**
+     * Android TV fix: a native TV profile advertises leanback/television features and no
+     * touchscreen, so Play filters out every phone-only app and details() fails with
+     * "App not found" for its package name. Present the TV as a touch device instead, so the
+     * full catalogue resolves. ABI, SDK level and screen stay real, so incompatible builds
+     * are still filtered correctly.
+     */
+    private fun presentTvAsTouchDevice(properties: Properties): Properties {
+        val tvOnly = setOf(
+            "android.software.leanback",
+            "android.software.leanback_only",
+            "android.hardware.type.television",
+            "android.software.live_tv"
+        )
+        val touch = listOf(
+            "android.hardware.touchscreen",
+            "android.hardware.touchscreen.multitouch",
+            "android.hardware.touchscreen.multitouch.distinct",
+            "android.hardware.faketouch",
+            "android.hardware.screen.portrait",
+            "android.hardware.screen.landscape"
+        )
+        val features = properties.getProperty("Features").orEmpty()
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() && it !in tvOnly }
+        properties.setProperty("Features", (features + touch).distinct().joinToString(","))
+        properties.setProperty("TouchScreen", "3")
+        return properties
     }
 
     private fun stripHuaweiProperties(properties: Properties): Properties {

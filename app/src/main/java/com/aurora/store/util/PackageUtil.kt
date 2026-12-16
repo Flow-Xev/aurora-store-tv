@@ -224,20 +224,15 @@ object PackageUtil {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
     fun getLaunchIntent(context: Context, packageName: String?): Intent? {
-        val intent = if (isTv(context)) {
-            context.packageManager.getLeanbackLaunchIntentForPackage(packageName!!)
-        } else {
-            context.packageManager.getLaunchIntentForPackage(packageName!!)
-        } ?: return null
-
+        if (packageName.isNullOrBlank()) return null
+        val pm = context.packageManager
+        // On TV prefer the leanback entry, but fall back to the normal launcher entry so
+        // phone apps installed on the TV can still be opened instead of failing.
+        val leanback = if (isTv(context)) pm.getLeanbackLaunchIntentForPackage(packageName) else null
+        val intent = leanback ?: pm.getLaunchIntentForPackage(packageName) ?: return null
         return intent.apply {
-            addCategory(
-                if (isTv(context)) {
-                    Intent.CATEGORY_LEANBACK_LAUNCHER
-                } else {
-                    Intent.CATEGORY_LAUNCHER
-                }
-            )
+            addCategory(if (leanback != null) Intent.CATEGORY_LEANBACK_LAUNCHER else Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 
