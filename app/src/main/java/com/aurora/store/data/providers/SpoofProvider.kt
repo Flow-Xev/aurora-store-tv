@@ -233,20 +233,32 @@ class SpoofProvider @Inject constructor(
      * are still filtered correctly.
      */
     /**
-     * Android TV: Play serves almost nothing to a real TV profile (leanback, no touchscreen),
-     * and a half-edited TV profile is rejected as inconsistent ("No details for package").
-     * Use gplayapi's complete, known-good phone profile instead, keeping only the TV's real
-     * CPU ABIs and SDK level so Play still delivers builds that install and run on this box.
+     * Android TV: Play serves almost nothing to a real TV identity (leanback, no touchscreen).
+     * Hybrid profile: the device *identity* (Build.* fingerprint, model, GSF-facing fields)
+     * comes from gplayapi's known-good phone profile, so Play accepts the session, while every
+     * *compatibility* field (CPU ABIs, SDK, screen size/density/layout, GL, shared libraries,
+     * hardware features) is the box's real value, so Play only offers apps that fit this TV.
+     * TV-only features are swapped for touchscreen so phone apps are not hidden outright.
      */
     private fun tvPhoneProfile(native: Properties): Properties {
-        val phone = Properties().apply { putAll(DeviceRegistry.default.toProperties()) }
-        listOf("Platforms", "Build.VERSION.SDK_INT").forEach { key ->
-            native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { phone.setProperty(key, it) }
+        val profile = Properties().apply { putAll(DeviceRegistry.default.toProperties()) }
+        val realKeys = listOf(
+            "Platforms", "Build.VERSION.SDK_INT",
+            "Screen.Density", "Screen.Width", "Screen.Height", "ScreenLayout",
+            "GL.Version", "GL.Extensions", "SharedLibraries",
+            "Keyboard", "Navigation", "HasHardKeyboard", "HasFiveWayNavigation"
+        )
+        realKeys.forEach { key ->
+            native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { profile.setProperty(key, it) }
         }
-        return phone
+        native.getProperty("Features")?.takeIf { it.isNotBlank() }?.let {
+            profile.setProperty("Features", it)
+            presentTvAsTouchDevice(profile)
+        }
+        profile.setProperty("TouchScreen", "3")
+        return profile
     }
 
-    @Suppress("unused")
     private fun presentTvAsTouchDevice(properties: Properties): Properties {
         val tvOnly = setOf(
             "android.software.leanback",
