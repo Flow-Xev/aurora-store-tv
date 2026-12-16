@@ -123,6 +123,7 @@ import com.aurora.store.viewmodel.details.AppDetailsViewModel
 import com.jakewharton.processphoenix.ProcessPhoenix
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import com.aurora.store.data.providers.TvVariants
 
 @Composable
 fun AppDetailsScreen(
@@ -149,6 +150,7 @@ fun AppDetailsScreen(
     val testingProgramSubscribed by
         viewModel.testingProgramSubscribed.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val variant by viewModel.variant.collectAsStateWithLifecycle()
     var storageWarning by remember { mutableStateOf<StorageRequirement?>(null) }
 
     LaunchedEffect(key1 = packageName) { viewModel.fetchAppDetails(packageName) }
@@ -214,6 +216,10 @@ fun AppDetailsScreen(
                     onNavigateTo = onNavigateTo,
                     onLoadMoreCluster = { cluster -> viewModel.loadMoreCluster(cluster) },
                     accounts = accounts,
+                    variant = variant,
+                    onSwitchVariant = { other ->
+                        viewModel.fetchAppDetails(other, preferTv = TvVariants.isTvBuild(other))
+                    },
                     storageWarning = storageWarning,
                     onDismissStorageWarning = { storageWarning = null },
                     onDownload = { requestedApp -> viewModel.enqueueDownload(requestedApp) },
@@ -222,18 +228,18 @@ fun AppDetailsScreen(
                     },
                     onFavorite = { viewModel.toggleFavourite(loadedApp) },
                     onCancelDownload = { viewModel.cancelDownload(loadedApp) },
-                    onUninstall = { AppInstaller.uninstall(context, packageName) },
+                    onUninstall = { AppInstaller.uninstall(context, loadedApp.packageName) },
                     onOpen = {
                         try {
                             context.startActivity(
-                                PackageUtil.getLaunchIntent(context, packageName)
+                                PackageUtil.getLaunchIntent(context, loadedApp.packageName)
                             )
                         } catch (_: ActivityNotFoundException) {
                             context.toast(R.string.unable_to_open)
                         }
                     },
                     onTestingSubscriptionChange = { subscribe ->
-                        viewModel.updateTestingProgramStatus(packageName, subscribe)
+                        viewModel.updateTestingProgramStatus(loadedApp.packageName, subscribe)
                     },
                     onSubmitReview = { rating, title, comment ->
                         viewModel.postAppReview(
@@ -320,6 +326,8 @@ private fun ScreenContentApp(
     onNavigateTo: (Destination) -> Unit = {},
     onLoadMoreCluster: (cluster: StreamCluster) -> Unit = {},
     accounts: List<Account> = emptyList(),
+    variant: String? = null,
+    onSwitchVariant: (String) -> Unit = {},
     storageWarning: StorageRequirement? = null,
     onDismissStorageWarning: () -> Unit = {},
     onDownload: (requestedApp: App) -> Unit = {},
@@ -698,6 +706,21 @@ private fun ScreenContentApp(
 
                     item {
                         SetupActions()
+                    }
+
+                    if (variant != null) {
+                        item {
+                            val showingTv = TvVariants.isTvBuild(app.packageName)
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = { onSwitchVariant(variant) },
+                                modifier = androidx.compose.ui.Modifier.padding(horizontal = dimensionResource(R.dimen.spacing_medium))
+                            ) {
+                                androidx.compose.material3.Text(
+                                    if (showingTv) "TV version selected · Switch to phone version"
+                                    else "Phone version · Switch to TV version"
+                                )
+                            }
+                        }
                     }
 
                     item {

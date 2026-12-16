@@ -29,6 +29,33 @@ class CompatFilter @Inject constructor(
 ) {
     private val isTv by lazy { PackageUtil.isTv(context) }
     private val verdicts = ConcurrentHashMap<String, Boolean>()
+    private val tvBuilds = ConcurrentHashMap<String, App>()
+    private val tvMissing = ConcurrentHashMap<String, Boolean>()
+
+    /** Swap phone apps for their TV build (YouTube -> YouTube for Android TV) when Play serves it. */
+    private suspend fun preferTvBuilds(apps: List<App>): List<App> {
+        val wanted = apps.mapNotNull { TvVariants.tvOf(it.packageName) }
+            .filter { !tvBuilds.containsKey(it) && !tvMissing.containsKey(it) }.distinct()
+        if (wanted.isNotEmpty()) {
+            val got = runCatching { playClient.apps.details(wanted) }.getOrDefault(emptyList())
+                .ifEmpty {
+                    @Suppress("DEPRECATION")
+                    runCatching { playClient.apps.fdfeBulkDetails(wanted) }.getOrDefault(emptyList())
+                }
+                .filter { it.packageName.isNotBlank() && it.displayName.isNotBlank() }
+            got.forEach { tvBuilds[it.packageName] = it }
+            wanted.filter { !tvBuilds.containsKey(it) }.forEach { tvMissing[it] = true }
+        }
+        val present = apps.map { it.packageName }.toSet()
+        return apps.mapNotNull { app ->
+            val tv = TvVariants.tvOf(app.packageName)?.let { tvBuilds[it] }
+            when {
+                tv == null -> app
+                tv.packageName in present -> null // TV build already listed; drop the phone copy
+                else -> tv
+            }
+        }.distinctBy { it.packageName }
+    }
 
     suspend fun apps(apps: List<App>): List<App> {
         if (!isTv || apps.isEmpty()) return apps
@@ -59,7 +86,8 @@ class CompatFilter @Inject constructor(
                 return apps
             }
         }
-        return apps.filter { verdicts[it.packageName] != false }
+        val kept = apps.filter { verdicts[it.packageName] != false }
+        return runCatching { preferTvBuilds(kept) }.getOrDefault(kept).ifEmpty { kept }
     }
 
     suspend fun cluster(cluster: StreamCluster): StreamCluster =

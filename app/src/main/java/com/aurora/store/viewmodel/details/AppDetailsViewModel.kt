@@ -53,6 +53,7 @@ import com.aurora.store.data.room.review.LocalReview.Companion.toReview
 import com.aurora.store.data.room.review.ReviewDao
 import com.aurora.store.util.CertUtil
 import com.aurora.store.util.PackageUtil
+import com.aurora.store.data.providers.TvVariants
 import com.aurora.store.util.Preferences
 import com.aurora.store.util.Preferences.PREFERENCE_UPDATES_EXTENDED
 import com.aurora.store.util.StorageUtil
@@ -175,6 +176,10 @@ class AppDetailsViewModel @Inject constructor(
     // session, so Install is gated on capability rather than on account presence - otherwise
     // every anonymously-fetched app (whose V2 proto `Price` is always empty, so `isFree` is
     // always false) would lose Install catalogue-wide.
+    /** TV: the other build of this app (phone <-> TV) the user can switch to, if any. */
+    private val _variant = MutableStateFlow<String?>(null)
+    val variant = _variant.asStateFlow()
+
     private val _canDownload = MutableStateFlow(false)
     val canDownload = _canDownload.asStateFlow()
 
@@ -268,19 +273,38 @@ class AppDetailsViewModel @Inject constructor(
             " | clock ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}"
     }.getOrDefault("")
 
-    fun fetchAppDetails(packageName: String) {
+    private fun lookup(packageName: String) = try {
+        playClient.apps.details(packageName)
+    } catch (notFound: PlayException.NotFound) {
+        // getItems served nothing: fall back to the older /fdfe/details lane,
+        // which some devices (e.g. TV boxes) still get answers from.
+        @Suppress("DEPRECATION")
+        runCatching { playClient.apps.fdfeDetails(packageName) }.getOrNull()
+            ?.takeIf { it.packageName == packageName && it.displayName.isNotBlank() }
+            ?: throw notFound
+    }
+
+    /**
+     * @param preferTv on TV, show the app's TV build instead of its phone build when one exists
+     * and Play serves it. Passing false shows exactly the requested package.
+     */
+    fun fetchAppDetails(requestedPackage: String, preferTv: Boolean = true) {
+        var packageName = requestedPackage
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _testingProgramSubscribed.value = null
-                val details = try {
-                    playClient.apps.details(packageName)
-                } catch (notFound: PlayException.NotFound) {
-                    // getItems served nothing: fall back to the older /fdfe/details lane,
-                    // which some devices (e.g. TV boxes) still get answers from.
-                    @Suppress("DEPRECATION")
-                    runCatching { playClient.apps.fdfeDetails(packageName) }.getOrNull()
-                        ?.takeIf { it.packageName == packageName && it.displayName.isNotBlank() }
-                        ?: throw notFound
+                _state.value = AppState.Loading
+                val tv = PackageUtil.isTv(context)
+                val tvBuild = if (tv && preferTv) TvVariants.tvOf(requestedPackage) else null
+                val tvDetails = tvBuild?.let { runCatching { lookup(it) }.getOrNull() }
+                val details = tvDetails ?: lookup(requestedPackage)
+                packageName = details.packageName
+                _variant.value = when {
+                    !tv -> null
+                    tvDetails != null -> requestedPackage // showing TV build; phone build one tap away
+                    TvVariants.isTvBuild(packageName) -> TvVariants.phoneOf(packageName)
+                    !preferTv -> TvVariants.tvOf(packageName) // user picked phone build; offer TV back
+                    else -> null // no TV build, or Play does not serve it here
                 }
                 _app.value = details.copy(
                     isInstalled = PackageUtil.isInstalled(context, packageName)
