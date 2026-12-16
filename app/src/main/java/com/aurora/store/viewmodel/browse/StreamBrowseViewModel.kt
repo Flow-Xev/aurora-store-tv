@@ -6,6 +6,7 @@
 
 package com.aurora.store.viewmodel.browse
 
+import com.aurora.store.data.providers.CompatFilter
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,7 +46,8 @@ import kotlinx.coroutines.flow.onEach
 @HiltViewModel(assistedFactory = StreamBrowseViewModel.Factory::class)
 class StreamBrowseViewModel @AssistedInject constructor(
     @Assisted private val streamCluster: StreamCluster,
-    private val webPlayClient: WebPlayClient
+    private val webPlayClient: WebPlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
 
     @AssistedFactory
@@ -66,14 +68,14 @@ class StreamBrowseViewModel @AssistedInject constructor(
         manualPager { page ->
             val items = try {
                 when (page) {
-                    1 -> streamCluster.apps
+                    1 -> compatFilter.apps(streamCluster.apps)
 
                     else -> {
                         val nextCursor = cursor
                         if (nextCursor != null) {
                             val cluster = webPlayClient.streams.next(nextCursor)
                             cursor = cluster.next
-                            cluster.apps
+                            compatFilter.apps(cluster.apps)
                         } else {
                             emptyList()
                         }

@@ -6,6 +6,7 @@
 
 package com.aurora.store.viewmodel.homestream
 
+import com.aurora.store.data.providers.CompatFilter
 import android.util.Log
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -32,7 +33,8 @@ import kotlinx.coroutines.sync.withLock
  */
 @HiltViewModel
 class StreamViewModel @Inject constructor(
-    private val webPlayClient: WebPlayClient
+    private val webPlayClient: WebPlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
 
     val liveData: MutableLiveData<ViewState> = MutableLiveData()
@@ -60,11 +62,13 @@ class StreamViewModel @Inject constructor(
 
                     if (!bundle.hasClusters() || bundle.hasNext()) {
                         // Fetch new stream bundle
-                        val newBundle = if (bundle.hasClusters()) {
-                            webPlayClient.streams.next(bundle.next!!)
-                        } else {
-                            webPlayClient.streams.categoryStream(category)
-                        }
+                        val newBundle = compatFilter.bundle(
+                            if (bundle.hasClusters()) {
+                                webPlayClient.streams.next(bundle.next!!)
+                            } else {
+                                webPlayClient.streams.categoryStream(category)
+                            }
+                        )
 
                         val mergedBundle = bundle.copy(
                             clusters = bundle.clusters + newBundle.clusters,
@@ -88,7 +92,7 @@ class StreamViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (streamCluster.hasNext()) {
-                    val newCluster = webPlayClient.streams.next(streamCluster.next!!)
+                    val newCluster = compatFilter.cluster(webPlayClient.streams.next(streamCluster.next!!))
 
                     stashMutex.withLock {
                         updateCluster(category, streamCluster.id, newCluster)

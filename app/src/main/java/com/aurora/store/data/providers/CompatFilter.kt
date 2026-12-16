@@ -1,0 +1,57 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.aurora.store.data.providers
+
+import android.content.Context
+import android.util.Log
+import com.aurora.gplayapi.PlayClient
+import com.aurora.gplayapi.model.App
+import com.aurora.gplayapi.model.StreamBundle
+import com.aurora.gplayapi.model.StreamCluster
+import com.aurora.store.util.PackageUtil
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Android TV: lists come from Play's web store, which knows nothing about this device, so they
+ * include apps Play will not serve to it ("No app details for package"). Ask the device-bound
+ * session which of them it actually serves and hide the rest. Results are cached per process.
+ * On phones nothing is filtered. If the check itself fails, the list is shown unfiltered.
+ */
+@Singleton
+class CompatFilter @Inject constructor(
+    private val playClient: PlayClient,
+    @ApplicationContext private val context: Context
+) {
+    private val isTv by lazy { PackageUtil.isTv(context) }
+    private val verdicts = ConcurrentHashMap<String, Boolean>()
+
+    suspend fun apps(apps: List<App>): List<App> {
+        if (!isTv || apps.isEmpty()) return apps
+        val unknown = apps.map { it.packageName }.filter { it !in verdicts }.distinct()
+        if (unknown.isNotEmpty()) {
+            try {
+                unknown.chunked(50).forEach { chunk ->
+                    val served = playClient.apps.details(chunk).map { it.packageName }.toSet()
+                    chunk.forEach { verdicts[it] = it in served }
+                }
+            } catch (exception: Exception) {
+                Log.w("CompatFilter", "Compatibility check failed, showing unfiltered", exception)
+                return apps
+            }
+        }
+        return apps.filter { verdicts[it.packageName] != false }
+    }
+
+    suspend fun cluster(cluster: StreamCluster): StreamCluster =
+        if (!isTv) cluster else cluster.copy(apps = apps(cluster.apps))
+
+    suspend fun bundle(bundle: StreamBundle): StreamBundle =
+        if (!isTv) bundle else bundle.copy(
+            clusters = bundle.clusters.map { cluster(it) }.filter { it.apps.isNotEmpty() }
+        )
+}

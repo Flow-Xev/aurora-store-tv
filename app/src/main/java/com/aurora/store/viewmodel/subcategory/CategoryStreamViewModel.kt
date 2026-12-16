@@ -7,6 +7,7 @@
 
 package com.aurora.store.viewmodel.subcategory
 
+import com.aurora.store.data.providers.CompatFilter
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,7 +29,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel(assistedFactory = CategoryStreamViewModel.Factory::class)
 class CategoryStreamViewModel @AssistedInject constructor(
     @Assisted val browseUrl: String,
-    private val webPlayClient: WebPlayClient
+    private val webPlayClient: WebPlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
 
     @AssistedFactory
@@ -49,11 +51,13 @@ class CategoryStreamViewModel @AssistedInject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (!streamBundle.hasClusters() || streamBundle.hasNext()) {
-                    val newBundle = if (streamBundle.hasClusters()) {
-                        webPlayClient.streams.next(streamBundle.next!!)
-                    } else {
-                        webPlayClient.categories.stream(browseUrl)
-                    }
+                    val newBundle = compatFilter.bundle(
+                        if (streamBundle.hasClusters()) {
+                            webPlayClient.streams.next(streamBundle.next!!)
+                        } else {
+                            webPlayClient.categories.stream(browseUrl)
+                        }
+                    )
 
                     streamBundle = streamBundle.copy(
                         clusters = streamBundle.clusters + newBundle.clusters,
@@ -74,7 +78,7 @@ class CategoryStreamViewModel @AssistedInject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (streamCluster.hasNext()) {
-                    val newCluster = webPlayClient.streams.next(streamCluster.next!!)
+                    val newCluster = compatFilter.cluster(webPlayClient.streams.next(streamCluster.next!!))
                     val mergedCluster = streamCluster.copy(
                         apps = streamCluster.apps + newCluster.apps,
                         next = newCluster.next

@@ -7,6 +7,7 @@
 
 package com.aurora.store.viewmodel.search
 
+import com.aurora.store.data.providers.CompatFilter
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,7 +46,8 @@ import kotlinx.coroutines.launch
 class SearchViewModel @Inject constructor(
     val authProvider: AuthProvider,
     private val webPlayClient: WebPlayClient,
-    private val playClient: PlayClient
+    private val playClient: PlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
 
     private val _suggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
@@ -83,7 +85,7 @@ class SearchViewModel @Inject constructor(
                     else -> cursor?.let { webPlayClient.search.next(query, it) }
                 }
                 cursor = bundle?.next
-                val apps = bundle?.flatApps() ?: emptyList()
+                val apps = compatFilter.apps(bundle?.flatApps() ?: emptyList())
                 val exactMatch = if (page == 1) appForPackageName(query.trim()) else null
                 if (exactMatch != null) {
                     listOf(exactMatch) + apps.filterNot { it.packageName == exactMatch.packageName }

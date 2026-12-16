@@ -235,18 +235,7 @@ class AppDetailsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _testingProgramSubscribed.value = null
-                val details = try {
-                    playClient.apps.details(packageName)
-                } catch (exception: PlayException.Unauthorized) {
-                    throw exception
-                } catch (exception: Exception) {
-                    // Device-bound details can be empty for a TV profile ("No details for
-                    // package"). Fall back to the device-agnostic web details so the page
-                    // still opens instead of dead-ending on an error.
-                    Log.w(TAG, "Device details failed for $packageName, trying web", exception)
-                    webPlayClient.apps.details(listOf(packageName)).firstOrNull()
-                        ?: throw exception
-                }
+                val details = playClient.apps.details(packageName)
                 _app.value = details.copy(
                     isInstalled = PackageUtil.isInstalled(context, packageName)
                 )

@@ -6,6 +6,7 @@
 
 package com.aurora.store.viewmodel.topchart
 
+import com.aurora.store.data.providers.CompatFilter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aurora.gplayapi.api.TopChartType
@@ -31,7 +32,8 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 class TopChartViewModel @Inject constructor(
-    private val webPlayClient: WebPlayClient
+    private val webPlayClient: WebPlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
 
     private var stash: TopChartStash = mutableMapOf()
@@ -49,7 +51,7 @@ class TopChartViewModel @Inject constructor(
             _state.value = ViewState.Loading
 
             try {
-                val cluster = webPlayClient.charts.cluster(type.value, chart)
+                val cluster = compatFilter.cluster(webPlayClient.charts.cluster(type.value, chart))
                 stash.getOrPut(type) { mutableMapOf() }[chart] = cluster
                 _state.value = ViewState.Success(targetCluster(type, chart))
             } catch (e: Exception) {
