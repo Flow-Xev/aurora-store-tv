@@ -11,6 +11,8 @@
     <uses-sdk tools:overrideLibrary="rikka.shizuku.api, rikka.shizuku.provider, rikka.shizuku.shared, rikka.shizuku.aidl" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voice search on TV: in-app speech recognition through the box's own engine -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -49,6 +51,16 @@
     <uses-feature
         android:name="android.software.device_admin"
         android:required="false" />
+
+    <!-- Android 11+ package visibility: let voice search find the speech engine -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
 
     <application
         android:name=".AuroraApp"
