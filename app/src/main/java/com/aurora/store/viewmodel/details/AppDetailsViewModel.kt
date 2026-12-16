@@ -273,7 +273,7 @@ class AppDetailsViewModel @Inject constructor(
             " | clock ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}"
     }.getOrDefault("")
 
-    private fun lookup(packageName: String) = try {
+    private suspend fun lookup(packageName: String): App = try {
         playClient.apps.details(packageName)
     } catch (notFound: PlayException.NotFound) {
         // getItems served nothing: fall back to the older /fdfe/details lane,
