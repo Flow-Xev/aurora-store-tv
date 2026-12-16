@@ -95,7 +95,8 @@ class AppDetailsViewModel @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json,
     private val accountRepository: AccountRepository,
-    private val exodusRepository: ExodusRepository
+    private val exodusRepository: ExodusRepository,
+    private val spoofProvider: com.aurora.store.data.providers.SpoofProvider
 ) : ViewModel() {
 
     private val _app = MutableStateFlow<App?>(null)
@@ -231,6 +232,22 @@ class AppDetailsViewModel @Inject constructor(
         viewModelScope.launch { _canDownload.value = playClient.supports(Capability.DOWNLOAD) }
     }
 
+    /** TV debugging: which device Play sees and whether the session serves anything at all. */
+    private suspend fun diagnostics(): String = runCatching {
+        val p = spoofProvider.deviceProperties
+        val probe = runCatching {
+            playClient.apps.details("com.google.android.apps.maps").packageName
+        }.fold({ "OK" }, { it.javaClass.simpleName })
+        val fb = runCatching {
+            playClient.apps.details("com.whatsapp").packageName
+        }.fold({ "OK" }, { it.javaClass.simpleName })
+        "\n\nDevice: ${p.getProperty("UserReadableName")} | SDK ${p.getProperty("Build.VERSION.SDK_INT")}" +
+            " | ${p.getProperty("Platforms")} | dpi ${p.getProperty("Screen.Density")}" +
+            " | spoof ${spoofProvider.isDeviceSpoofEnabled}" +
+            "\nSession: ${if (authProvider.isAnonymous) "anonymous" else "account"}" +
+            " | Maps $probe | WhatsApp $fb"
+    }.getOrDefault("")
+
     fun fetchAppDetails(packageName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -264,7 +281,7 @@ class AppDetailsViewModel @Inject constructor(
             } catch (exception: Exception) {
                 Log.e(TAG, "Failed to fetch app details", exception)
                 _app.value = null
-                _state.value = AppState.Error(exception.message)
+                _state.value = AppState.Error(exception.message + diagnostics())
             }
         }.invokeOnCompletion { throwable ->
             // Only proceed if there was no error while fetching the app details
