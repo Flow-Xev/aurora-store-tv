@@ -57,6 +57,7 @@ class SpoofProvider @Inject constructor(
          */
         private const val PINNED_GSF_VERSION = "203019037"
         private const val PINNED_VENDING_VERSION = "82151710"
+        const val TV_PROFILE_FALLBACK = "TV_PROFILE_FALLBACK"
         private const val PINNED_VENDING_VERSION_STRING = "21.5.17-21 [0] [PR] 326734551"
     }
 
@@ -252,6 +253,17 @@ class SpoofProvider @Inject constructor(
         fun sdk(p: Properties) = p.getProperty("Build.VERSION.SDK_INT")?.toIntOrNull() ?: 0
         val nativeAbis = abis(native)
         val nativeSdk = sdk(native).takeIf { it > 0 } ?: android.os.Build.VERSION.SDK_INT
+        // Self-heal: if Play served nothing to the matched profile, the details screen sets
+        // TV_PROFILE_FALLBACK and restarts; then use the default phone profile with the box's
+        // real ABI/SDK (known to be served by Play).
+        if (Preferences.getBoolean(context, TV_PROFILE_FALLBACK)) {
+            val phone = Properties().apply { putAll(DeviceRegistry.default.toProperties()) }
+            listOf("Platforms", "Build.VERSION.SDK_INT").forEach { key ->
+                native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { phone.setProperty(key, it) }
+            }
+            Log.i(TAG, "TV: fallback profile ${phone.getProperty("UserReadableName")}")
+            return phone
+        }
         val match = DeviceRegistry.available().map { it.toProperties() }
             .filter { p ->
                 val features = p.getProperty("Features").orEmpty()
@@ -263,13 +275,7 @@ class SpoofProvider @Inject constructor(
             }
             .maxByOrNull { sdk(it) }
         if (match != null) {
-            // Balanced: keep the box's real density so the image/resource splits Play serves fit
-            // the TV, but keep the phone's screen size/layout so Play doesn't hide ordinary
-            // phone apps for "screen size". ABI and API already match the box, so every app
-            // shown can install and run; apps Play still won't serve are hidden by CompatFilter.
-            listOf("Screen.Density").forEach { key ->
-                native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { match.setProperty(key, it) }
-            }
+            // Unmodified phone profile: mixing in TV values made Play reject the identity.
             Log.i(TAG, "TV: presenting as ${match.getProperty("UserReadableName")}")
             return match
         }

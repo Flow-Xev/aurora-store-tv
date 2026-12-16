@@ -232,6 +232,22 @@ class AppDetailsViewModel @Inject constructor(
         viewModelScope.launch { _canDownload.value = playClient.supports(Capability.DOWNLOAD) }
     }
 
+    /**
+     * TV: if Play serves not even Google Maps, the presented phone profile was rejected.
+     * Switch once to the fallback profile and restart so a fresh session is built.
+     */
+    private suspend fun healTvProfile(): Boolean {
+        if (!PackageUtil.isTv(context)) return false
+        if (Preferences.getBoolean(context, com.aurora.store.data.providers.SpoofProvider.TV_PROFILE_FALLBACK)) return false
+        val served = runCatching { playClient.apps.details("com.google.android.apps.maps") }.isSuccess
+        if (served) return false
+        Preferences.putBooleanNow(context, com.aurora.store.data.providers.SpoofProvider.TV_PROFILE_FALLBACK, true)
+        withContext(Dispatchers.Main) {
+            com.jakewharton.processphoenix.ProcessPhoenix.triggerRebirth(context)
+        }
+        return true
+    }
+
     /** TV debugging: which device Play sees and whether the session serves anything at all. */
     private suspend fun diagnostics(): String = runCatching {
         val p = spoofProvider.deviceProperties
@@ -281,6 +297,7 @@ class AppDetailsViewModel @Inject constructor(
             } catch (exception: Exception) {
                 Log.e(TAG, "Failed to fetch app details", exception)
                 _app.value = null
+                if (exception is PlayException.NotFound && healTvProfile()) return@launch
                 _state.value = AppState.Error(exception.message + diagnostics())
             }
         }.invokeOnCompletion { throwable ->
