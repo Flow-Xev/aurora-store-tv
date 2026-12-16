@@ -240,23 +240,34 @@ class SpoofProvider @Inject constructor(
      * hardware features) is the box's real value, so Play only offers apps that fit this TV.
      * TV-only features are swapped for touchscreen so phone apps are not hidden outright.
      */
+    /**
+     * Android TV: Play hides phone apps from a leanback device, so present the box as a real,
+     * complete phone whose CPU ABIs and Android level the box can actually run (Aurora's own
+     * advice: same architecture, same or lower API). Never mix keys from different devices:
+     * a Pixel identity with a 32-bit TV ABI made Play serve nothing at all.
+     */
     private fun tvPhoneProfile(native: Properties): Properties {
-        val profile = Properties().apply { putAll(DeviceRegistry.default.toProperties()) }
-        val realKeys = listOf(
-            "Platforms", "Build.VERSION.SDK_INT",
-            "Screen.Density", "Screen.Width", "Screen.Height", "ScreenLayout",
-            "GL.Version", "GL.Extensions", "SharedLibraries",
-            "Keyboard", "Navigation", "HasHardKeyboard", "HasFiveWayNavigation"
-        )
-        realKeys.forEach { key ->
-            native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { profile.setProperty(key, it) }
+        fun abis(p: Properties) = p.getProperty("Platforms").orEmpty()
+            .split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        fun sdk(p: Properties) = p.getProperty("Build.VERSION.SDK_INT")?.toIntOrNull() ?: 0
+        val nativeAbis = abis(native)
+        val nativeSdk = sdk(native).takeIf { it > 0 } ?: android.os.Build.VERSION.SDK_INT
+        val match = DeviceRegistry.available().map { it.toProperties() }
+            .filter { p ->
+                val features = p.getProperty("Features").orEmpty()
+                abis(p).isNotEmpty() && nativeAbis.containsAll(abis(p)) &&
+                    sdk(p) in 1..nativeSdk &&
+                    "android.software.leanback" !in features &&
+                    "android.hardware.type.pc" !in features &&
+                    "touchscreen" in features
+            }
+            .maxByOrNull { sdk(it) }
+        if (match != null) {
+            Log.i(TAG, "TV: presenting as ${match.getProperty("UserReadableName")}")
+            return match
         }
-        native.getProperty("Features")?.takeIf { it.isNotBlank() }?.let {
-            profile.setProperty("Features", it)
-            presentTvAsTouchDevice(profile)
-        }
-        profile.setProperty("TouchScreen", "3")
-        return profile
+        Log.w(TAG, "TV: no matching phone profile, using native profile as touch device")
+        return presentTvAsTouchDevice(Properties().apply { putAll(native) })
     }
 
     private fun presentTvAsTouchDevice(properties: Properties): Properties {
