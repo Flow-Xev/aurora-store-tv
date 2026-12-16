@@ -104,12 +104,12 @@ class SpoofProvider @Inject constructor(
      * start sees the new profile and AuthProvider re-authenticates against it.
      */
     private val cachedNativeDeviceProperties: Properties by lazy {
-        val properties = NativeDeviceProperties.read(context)
+        val native = NativeDeviceProperties.read(context)
+        val properties = if (PackageUtil.isTv(context)) tvPhoneProfile(native) else native
         properties.setProperty("GSF.version", PINNED_GSF_VERSION)
         properties.setProperty("Vending.version", PINNED_VENDING_VERSION)
         properties.setProperty("Vending.versionString", PINNED_VENDING_VERSION_STRING)
-        if (isHuawei) stripHuaweiProperties(properties)
-        if (PackageUtil.isTv(context)) presentTvAsTouchDevice(properties)
+        if (isHuawei && !PackageUtil.isTv(context)) stripHuaweiProperties(properties)
         properties
     }
 
@@ -232,6 +232,21 @@ class SpoofProvider @Inject constructor(
      * full catalogue resolves. ABI, SDK level and screen stay real, so incompatible builds
      * are still filtered correctly.
      */
+    /**
+     * Android TV: Play serves almost nothing to a real TV profile (leanback, no touchscreen),
+     * and a half-edited TV profile is rejected as inconsistent ("No details for package").
+     * Use gplayapi's complete, known-good phone profile instead, keeping only the TV's real
+     * CPU ABIs and SDK level so Play still delivers builds that install and run on this box.
+     */
+    private fun tvPhoneProfile(native: Properties): Properties {
+        val phone = Properties().apply { putAll(DeviceRegistry.default.toProperties()) }
+        listOf("Platforms", "Build.VERSION.SDK_INT").forEach { key ->
+            native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { phone.setProperty(key, it) }
+        }
+        return phone
+    }
+
+    @Suppress("unused")
     private fun presentTvAsTouchDevice(properties: Properties): Properties {
         val tvOnly = setOf(
             "android.software.leanback",
