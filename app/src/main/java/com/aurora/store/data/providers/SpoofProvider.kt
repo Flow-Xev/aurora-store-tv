@@ -263,6 +263,11 @@ class SpoofProvider @Inject constructor(
             }
             .maxByOrNull { sdk(it) }
         if (match != null) {
+            // Keep the box's real screen so Play filters out apps that can't handle a TV
+            // screen and serves density splits that fit it.
+            listOf("Screen.Density", "Screen.Width", "Screen.Height", "ScreenLayout").forEach { key ->
+                native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { match.setProperty(key, it) }
+            }
             Log.i(TAG, "TV: presenting as ${match.getProperty("UserReadableName")}")
             return match
         }
