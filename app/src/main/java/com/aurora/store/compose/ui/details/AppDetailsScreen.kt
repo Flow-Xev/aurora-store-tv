@@ -126,7 +126,7 @@ import kotlinx.coroutines.launch
 import com.aurora.store.data.providers.TvVariants
 
 @Composable
-fun AppDetailsScreen(
+internal fun PlayAppDetailsScreen(
     packageName: String,
     onNavigateTo: (Destination) -> Unit,
     viewModel: AppDetailsViewModel = hiltViewModel(key = packageName),

@@ -50,4 +50,7 @@ sealed class Destination {
     data object UpdatesPreference : Destination()
     data object SourceFilters : Destination()
     data object SecurityPreference : Destination()
+
+    data object OssBrowse : Destination()
+    data object OssAddRepo : Destination()
 }

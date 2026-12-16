@@ -68,6 +68,9 @@ fun MoreSheet(
         },
         MoreItem(R.string.title_spoof_manager, R.drawable.ic_spoof) {
             onNavigateTo(Destination.Spoof)
+        },
+        MoreItem(R.string.oss_add_repo, R.drawable.ic_code) {
+            onNavigateTo(Destination.OssAddRepo)
         }
     )
     val extraItems = listOf(

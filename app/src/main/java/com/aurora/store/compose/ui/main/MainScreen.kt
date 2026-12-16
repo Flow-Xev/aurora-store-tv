@@ -79,6 +79,7 @@ import com.aurora.store.util.Preferences.PREFERENCE_UPDATES_WARN_TRACKERS
 import com.aurora.store.util.StorageUtil
 import com.aurora.store.viewmodel.all.UpdatesViewModel
 import com.aurora.store.viewmodel.notifications.NotificationsViewModel
+import com.aurora.store.viewmodel.oss.OssUpdatesViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -97,6 +98,7 @@ fun MainScreen(
     mainViewModel: MainViewModel = hiltViewModel(),
     updatesViewModel: UpdatesViewModel = hiltViewModel(),
     notificationsViewModel: NotificationsViewModel = hiltViewModel(),
+    ossUpdatesViewModel: OssUpdatesViewModel = hiltViewModel(),
     onNavigateTo: (Destination) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -105,7 +107,8 @@ fun MainScreen(
     val updates by mainViewModel.updateHelper.updates.collectAsStateWithLifecycle(
         initialValue = null
     )
-    val updateCount = updates?.size ?: 0
+    val ossUpdates by ossUpdatesViewModel.updates.collectAsStateWithLifecycle()
+    val updateCount = (updates?.size ?: 0) + ossUpdates.size
     val notificationCount by notificationsViewModel.unreadCount.collectAsStateWithLifecycle()
     val downloads by updatesViewModel.downloadsList.collectAsStateWithLifecycle()
 

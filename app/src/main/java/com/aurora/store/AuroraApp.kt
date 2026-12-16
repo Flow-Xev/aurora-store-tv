@@ -17,6 +17,10 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
+import com.aurora.store.data.oss.OssRepository
+import com.aurora.store.data.work.OssUpdateWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
@@ -49,6 +53,9 @@ class AuroraApp : Application(), Configuration.Provider, SingletonImageLoader.Fa
 
     @Inject
     lateinit var updateHelper: UpdateHelper
+
+    @Inject
+    lateinit var ossRepository: OssRepository
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -101,6 +108,11 @@ class AuroraApp : Application(), Configuration.Provider, SingletonImageLoader.Fa
         )
 
         CommonUtil.cleanupInstallationSessions(applicationContext)
+
+        // Open-source apps: load the TV catalog (for the list badges) and check GitHub/GitLab
+        // releases of installed open-source apps once a day (notify only, never installs)
+        scope.launch(Dispatchers.IO) { ossRepository.catalog }
+        runCatching { OssUpdateWorker.schedule(this) }
     }
 
     private val foregroundTracker = object : ActivityLifecycleCallbacks {

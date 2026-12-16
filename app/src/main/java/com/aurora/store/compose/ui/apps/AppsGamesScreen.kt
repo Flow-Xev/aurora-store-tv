@@ -27,6 +27,7 @@ import com.aurora.gplayapi.model.ContentType
 import com.aurora.store.R
 import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.util.Preferences
+import com.aurora.store.compose.ui.oss.OssRows
 import com.aurora.store.viewmodel.category.CategoryViewModel
 import com.aurora.store.viewmodel.homestream.StreamViewModel
 import com.aurora.store.viewmodel.topchart.TopChartViewModel
@@ -93,7 +94,13 @@ fun AppsGamesScreen(
                     pageType = pageType,
                     viewModel = streamViewModel,
                     onAppClick = { onNavigateTo(Destination.AppDetails(it.packageName)) },
-                    onHeaderClick = { onNavigateTo(Destination.StreamBrowse(it)) },
+                    onHeaderClick = {
+                        if (OssRows.isOss(it)) {
+                            onNavigateTo(Destination.OssBrowse)
+                        } else {
+                            onNavigateTo(Destination.StreamBrowse(it))
+                        }
+                    },
                     onClusterScrolled = { cluster ->
                         streamViewModel.observeCluster(category(pageType), cluster)
                     },

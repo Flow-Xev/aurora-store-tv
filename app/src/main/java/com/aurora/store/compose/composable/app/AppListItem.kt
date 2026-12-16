@@ -100,6 +100,7 @@ fun AppListItem(modifier: Modifier = Modifier, app: App, onClick: () -> Unit = {
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start
         )
+        com.aurora.store.compose.composable.OssSourceBadge(packageName = app.packageName)
     }
 }
 

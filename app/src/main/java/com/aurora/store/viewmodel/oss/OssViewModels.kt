@@ -1,0 +1,283 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.aurora.store.viewmodel.oss
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aurora.gplayapi.model.App
+import com.aurora.store.AuroraApp
+import com.aurora.store.data.event.InstallerEvent
+import com.aurora.store.data.oss.InstalledSource
+import com.aurora.store.data.oss.OssApp
+import com.aurora.store.data.oss.OssAsset
+import com.aurora.store.data.oss.OssAssetPicker
+import com.aurora.store.data.oss.OssCategory
+import com.aurora.store.data.oss.OssInstaller
+import com.aurora.store.data.oss.OssNotFoundException
+import com.aurora.store.data.oss.OssRateLimitException
+import com.aurora.store.data.oss.OssRef
+import com.aurora.store.data.oss.OssRepository
+import com.aurora.store.data.oss.OssSource
+import com.aurora.store.data.oss.OssTask
+import com.aurora.store.data.oss.OssTrackedRepo
+import com.aurora.store.data.oss.OssUpdate
+import com.aurora.store.data.oss.OssVersion
+import com.aurora.store.util.PackageUtil
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+/** State of the open-source half of the details page. */
+sealed interface OssDetailsState {
+    data object Loading : OssDetailsState
+    data class Loaded(val app: OssApp) : OssDetailsState
+    data class Error(val kind: Kind, val resetAtMillis: Long = 0) : OssDetailsState {
+        enum class Kind { RATE_LIMIT, NOT_FOUND, NETWORK }
+    }
+}
+
+/** What the primary button should do for the selected open-source build. */
+sealed interface OssAction {
+    data object Install : OssAction
+    data object Update : OssAction
+    data object Open : OssAction
+    data object Unavailable : OssAction
+}
+
+@HiltViewModel
+class OssDetailsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    val repository: OssRepository,
+    private val installer: OssInstaller
+) : ViewModel() {
+
+    private val _state = MutableStateFlow<OssDetailsState>(OssDetailsState.Loading)
+    val state: StateFlow<OssDetailsState> = _state.asStateFlow()
+
+    private val _selectedAsset = MutableStateFlow<OssAsset?>(null)
+    val selectedAsset: StateFlow<OssAsset?> = _selectedAsset.asStateFlow()
+
+    private val _installed = MutableStateFlow<InstalledSource?>(null)
+    val installed: StateFlow<InstalledSource?> = _installed.asStateFlow()
+
+    /** Bumped whenever something is installed or removed, to refresh version texts. */
+    private val _packageTick = MutableStateFlow(0)
+    val packageTick: StateFlow<Int> = _packageTick.asStateFlow()
+
+    val tasks: StateFlow<Map<String, OssTask>> = installer.tasks
+
+    private var ref: OssRef? = null
+
+    init {
+        AuroraApp.events.installerEvent.onEach { event ->
+            if (event is InstallerEvent.Installed || event is InstallerEvent.Uninstalled) {
+                refreshInstalled()
+            }
+        }.launchIn(viewModelScope)
+    }
+
+    fun resolve(key: String): OssRef? = repository.lookup(key)
+
+    /** Package name of [ref], including one learned from an earlier install. */
+    fun packageOf(ref: OssRef): String? = ref.packageName
+        ?: repository.lookup(ref.pseudoKey)?.packageName
+        ?: repository.records().firstOrNull { it.repo.equals(ref.repo, true) }?.packageName
+
+    fun bind(ref: OssRef) {
+        if (this.ref == ref && _state.value is OssDetailsState.Loaded) return
+        this.ref = ref
+        refreshInstalled()
+        load()
+    }
+
+    fun load() {
+        val current = ref ?: return
+        viewModelScope.launch {
+            _state.value = OssDetailsState.Loading
+            _state.value = try {
+                val app = repository.load(current)
+                _selectedAsset.value = app.asset
+                OssDetailsState.Loaded(app)
+            } catch (exception: OssRateLimitException) {
+                OssDetailsState.Error(OssDetailsState.Error.Kind.RATE_LIMIT, exception.resetAtMillis)
+            } catch (exception: OssNotFoundException) {
+                OssDetailsState.Error(OssDetailsState.Error.Kind.NOT_FOUND)
+            } catch (exception: kotlinx.coroutines.CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                OssDetailsState.Error(OssDetailsState.Error.Kind.NETWORK)
+            }
+        }
+    }
+
+    fun refreshInstalled() {
+        val current = ref ?: return
+        _installed.value = repository.installedSource(packageOf(current))
+        _packageTick.value = _packageTick.value + 1
+    }
+
+    fun selectAsset(asset: OssAsset) {
+        _selectedAsset.value = asset
+    }
+
+    fun compatibleAssets(app: OssApp): List<OssAsset> =
+        app.release?.let { OssAssetPicker.compatible(it, app.ref.assetInclude) }.orEmpty()
+
+    fun installedVersion(packageName: String?): String? =
+        packageName?.takeIf { PackageUtil.isInstalled(context, it) }
+            ?.let { PackageUtil.getInstalledVersionName(context, it) }
+
+    fun actionFor(app: OssApp): OssAction {
+        val release = app.release ?: return OssAction.Unavailable
+        if (_selectedAsset.value == null) return OssAction.Unavailable
+        val pkg = packageOf(app.ref)
+        val installedVersion = installedVersion(pkg) ?: return OssAction.Install
+        return if (OssVersion.isNewer(OssVersion.normalize(release.tag), installedVersion)) {
+            OssAction.Update
+        } else {
+            OssAction.Open
+        }
+    }
+
+    fun install(app: OssApp) {
+        val release = app.release ?: return
+        val asset = _selectedAsset.value ?: return
+        installer.install(app.ref, release, asset)
+    }
+
+    fun cancel(app: OssApp) = installer.cancel(app.ref.key)
+
+    fun dismissTask(app: OssApp) = installer.dismiss(app.ref.key)
+
+    fun installAgain(app: OssApp): Boolean = installer.installAgain(app.ref.key)
+}
+
+/** Open-source rows for the For you page and the full open-source browse page. */
+@HiltViewModel
+class OssHomeViewModel @Inject constructor(
+    val repository: OssRepository
+) : ViewModel() {
+
+    private val _trending = MutableStateFlow<List<App>>(emptyList())
+    val trending: StateFlow<List<App>> = _trending.asStateFlow()
+
+    private val _trendingLoaded = MutableStateFlow(false)
+    val trendingLoaded: StateFlow<Boolean> = _trendingLoaded.asStateFlow()
+
+    val tracked: StateFlow<List<OssTrackedRepo>> = repository.tracked
+
+    init {
+        viewModelScope.launch {
+            _trending.value = repository.trending().map { (ref, stars) -> repository.toApp(ref, stars) }
+            _trendingLoaded.value = true
+        }
+    }
+
+    fun appsIn(category: OssCategory): List<App> = repository.catalogRefs()
+        .filter { it.category == category }
+        .map { repository.toApp(it) }
+
+    /** TV picks for the Apps page: everything but games, one per package. */
+    fun picks(): List<App> = OssCategory.entries
+        .filter { it != OssCategory.GAMES }
+        .flatMap { appsIn(it) }
+        .distinctBy { it.packageName }
+
+    fun games(): List<App> = appsIn(OssCategory.GAMES)
+
+    fun trackedApps(): List<App> = repository.trackedRefs().map { repository.toApp(it) }
+        .distinctBy { it.packageName }
+}
+
+/** Add-your-own repos. */
+@HiltViewModel
+class OssAddRepoViewModel @Inject constructor(
+    private val repository: OssRepository
+) : ViewModel() {
+
+    sealed interface Status {
+        data object Idle : Status
+        data object Checking : Status
+        data class Added(val ref: OssRef) : Status
+        data class Failed(val reason: Reason) : Status
+        enum class Reason { INVALID_URL, NOT_FOUND, NO_APK, NO_COMPATIBLE_APK, RATE_LIMIT, NETWORK }
+    }
+
+    private val _status = MutableStateFlow<Status>(Status.Idle)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    val tracked: StateFlow<List<OssTrackedRepo>> = repository.tracked
+
+    fun add(input: String) {
+        val parsed = repository.parseRepoUrl(input)
+        if (parsed == null) {
+            _status.value = Status.Failed(Status.Reason.INVALID_URL)
+            return
+        }
+        val (source, repo) = parsed
+        _status.value = Status.Checking
+        viewModelScope.launch {
+            val result = repository.track(source, repo)
+            _status.value = result.fold<Status, OssRef>(
+                onSuccess = { Status.Added(it) },
+                onFailure = {
+                    Status.Failed(
+                        when {
+                            it is OssRateLimitException -> Status.Reason.RATE_LIMIT
+                            it is OssNotFoundException -> Status.Reason.NOT_FOUND
+                            it.message == "no_apk" -> Status.Reason.NO_APK
+                            it.message == "no_compatible_apk" -> Status.Reason.NO_COMPATIBLE_APK
+                            else -> Status.Reason.NETWORK
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    fun remove(repo: String) = repository.untrack(repo)
+
+    fun keyOf(repo: OssTrackedRepo): String =
+        repo.packageName.ifBlank { repo.source.keyPrefix + repo.repo }
+
+    fun sourceLabel(source: OssSource) = source.label
+}
+
+/** Open-source updates shown inside the existing Updates screen. */
+@HiltViewModel
+class OssUpdatesViewModel @Inject constructor(
+    private val repository: OssRepository,
+    private val installer: OssInstaller
+) : ViewModel() {
+
+    val updates: StateFlow<List<OssUpdate>> = repository.updates
+    val checking: StateFlow<Boolean> = repository.checkingUpdates
+    val tasks: StateFlow<Map<String, OssTask>> = installer.tasks
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch { runCatching { repository.checkUpdates() } }
+    }
+
+    fun update(update: OssUpdate) = installer.install(update.ref, update.release, update.asset)
+
+    fun cancel(update: OssUpdate) = installer.cancel(update.ref.key)
+
+    /** Packages whose installed copy came from GitHub/GitLab; Play must not list them too. */
+    fun ossInstalledPackages(): Set<String> = repository.records()
+        .map { it.packageName }
+        .filter { repository.installedSource(it) is InstalledSource.Oss }
+        .toSet()
+}

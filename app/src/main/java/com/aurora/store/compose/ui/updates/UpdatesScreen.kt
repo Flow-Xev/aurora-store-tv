@@ -33,6 +33,9 @@ import com.aurora.store.data.model.DownloadStatus
 import com.aurora.store.data.room.download.Download
 import com.aurora.store.data.room.update.Update
 import com.aurora.store.viewmodel.all.UpdatesViewModel
+import com.aurora.store.viewmodel.oss.OssUpdatesViewModel
+import com.aurora.store.compose.ui.oss.OssUpdateItem
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun UpdatesScreen(
@@ -42,17 +45,23 @@ fun UpdatesScreen(
     onRequestUpdateAll: (List<Update>) -> Unit = {},
     onCancelUpdate: (String) -> Unit = {},
     onCancelAll: () -> Unit = {},
-    checkingPackages: Set<String> = emptySet()
+    checkingPackages: Set<String> = emptySet(),
+    ossViewModel: OssUpdatesViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val ossUpdates by ossViewModel.updates.collectAsStateWithLifecycle()
+    val ossTasks by ossViewModel.tasks.collectAsStateWithLifecycle()
+    val ossChecking by ossViewModel.checking.collectAsStateWithLifecycle()
     val updates by viewModel.updates.collectAsStateWithLifecycle()
     val ignoredUpdates by viewModel.ignoredUpdates.collectAsStateWithLifecycle()
     val downloads by viewModel.downloadsList.collectAsStateWithLifecycle()
     val fetchingUpdates by viewModel.fetchingUpdates.collectAsStateWithLifecycle()
     val installing by viewModel.installing.collectAsStateWithLifecycle()
 
-    val updateMap = remember(updates, downloads, installing) {
-        updates?.associateWith { update ->
+    // An app installed from GitHub/GitLab is updated from there; Play must not list it too
+    val ossInstalled = remember(updates, ossUpdates) { ossViewModel.ossInstalledPackages() }
+    val updateMap = remember(updates, downloads, installing, ossInstalled) {
+        updates?.filterNot { it.packageName in ossInstalled }?.associateWith { update ->
             downloads.find {
                 it.packageName == update.packageName &&
                     it.versionCode == update.versionCode
@@ -88,8 +97,11 @@ fun UpdatesScreen(
 
     PullToRefreshBox(
         modifier = Modifier.fillMaxSize(),
-        isRefreshing = fetchingUpdates,
-        onRefresh = { viewModel.fetchUpdates() }
+        isRefreshing = fetchingUpdates || ossChecking,
+        onRefresh = {
+            viewModel.fetchUpdates()
+            ossViewModel.refresh()
+        }
     ) {
         when {
             updateMap == null -> {
@@ -100,7 +112,7 @@ fun UpdatesScreen(
                 }
             }
 
-            updateMap.isEmpty() && ignoredUpdates.isEmpty() -> {
+            updateMap.isEmpty() && ignoredUpdates.isEmpty() && ossUpdates.isEmpty() -> {
                 // PullToRefreshBox only sees a pull through a scrollable child
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     item {
@@ -109,7 +121,10 @@ fun UpdatesScreen(
                             painter = painterResource(R.drawable.ic_updates),
                             message = stringResource(R.string.details_no_updates),
                             actionLabel = stringResource(R.string.check_updates),
-                            onAction = { viewModel.fetchUpdates() }
+                            onAction = {
+                                viewModel.fetchUpdates()
+                                ossViewModel.refresh()
+                            }
                         )
                     }
                 }
@@ -184,6 +199,39 @@ fun UpdatesScreen(
                             checkingPackages = checkingPackages,
                             columns = columns
                         )
+                    }
+
+                    if (ossUpdates.isNotEmpty()) {
+                        item(key = "header_oss") {
+                            val anyActive = ossUpdates.any { ossTasks[it.ref.key]?.isActive == true }
+                            SectionHeader(
+                                title = pluralStringResource(
+                                    R.plurals.oss_updates_header,
+                                    ossUpdates.size,
+                                    ossUpdates.size
+                                ),
+                                subtitle = stringResource(R.string.oss_updates_desc),
+                                trailing = {
+                                    if (!anyActive) {
+                                        TextButton(
+                                            onClick = { ossUpdates.forEach { ossViewModel.update(it) } }
+                                        ) { Text(stringResource(R.string.action_update_all)) }
+                                    }
+                                }
+                            )
+                        }
+                        items(
+                            items = ossUpdates,
+                            key = { "oss-${it.packageName}" }
+                        ) { update ->
+                            OssUpdateItem(
+                                update = update,
+                                task = ossTasks[update.ref.key],
+                                onClick = { onNavigateTo(Destination.AppDetails(update.packageName)) },
+                                onUpdate = { ossViewModel.update(update) },
+                                onCancel = { ossViewModel.cancel(update) }
+                            )
+                        }
                     }
 
                     if (approvalEntries.isNotEmpty()) {

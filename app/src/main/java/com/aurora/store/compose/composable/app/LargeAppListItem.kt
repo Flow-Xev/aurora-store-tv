@@ -25,6 +25,7 @@ import com.aurora.extensions.requiresGMS
 import com.aurora.gplayapi.model.App
 import com.aurora.store.R
 import com.aurora.store.compose.composable.AuroraListItem
+import com.aurora.store.compose.composable.OssSourceBadge
 import com.aurora.store.compose.preview.AppPreviewProvider
 import com.aurora.store.compose.preview.ThemePreviewProvider
 import com.aurora.store.util.CommonUtil
@@ -39,6 +40,7 @@ fun LargeAppListItem(modifier: Modifier = Modifier, app: App, onClick: () -> Uni
         headlineStyle = MaterialTheme.typography.bodyMedium,
         onClick = onClick,
         verticalPadding = dimensionResource(R.dimen.spacing_small),
+        trailing = { OssSourceBadge(packageName = app.packageName) },
         leading = {
             AsyncImage(
                 modifier = Modifier

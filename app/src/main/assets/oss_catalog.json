@@ -1,0 +1,185 @@
+{
+ "version": 1,
+ "apps": [
+  {
+   "name": "SmartTube",
+   "packageName": "org.smarttube.stable",
+   "source": "GITHUB",
+   "repo": "yuliskov/SmartTube",
+   "category": "video",
+   "description": "Ad-free YouTube client built for Android TV, with SponsorBlock and 4K/HDR playback.",
+   "icon": "https://raw.githubusercontent.com/yuliskov/SmartTube/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Jellyfin for Android TV",
+   "packageName": "org.jellyfin.androidtv",
+   "source": "GITHUB",
+   "repo": "jellyfin/jellyfin-androidtv",
+   "category": "video",
+   "description": "Official Jellyfin client for Android TV: stream your own movies, shows and music.",
+   "icon": "https://raw.githubusercontent.com/jellyfin/jellyfin-androidtv/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": "release"
+  },
+  {
+   "name": "Wholphin",
+   "packageName": "com.github.damontecres.wholphin",
+   "source": "GITHUB",
+   "repo": "damontecres/Wholphin",
+   "category": "video",
+   "description": "A modern Jellyfin client designed for Android TV and the remote.",
+   "icon": "https://raw.githubusercontent.com/damontecres/Wholphin/main/app/src/main/ic_launcher-playstore.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "NewPipe",
+   "packageName": "org.schabi.newpipe",
+   "source": "GITHUB",
+   "repo": "TeamNewPipe/NewPipe",
+   "category": "video",
+   "description": "Lightweight YouTube front-end: no ads, background play, downloads, no Google account.",
+   "icon": "https://raw.githubusercontent.com/TeamNewPipe/NewPipe/dev/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Tubular",
+   "packageName": "org.polymorphicshade.tubular",
+   "source": "GITHUB",
+   "repo": "polymorphicshade/Tubular",
+   "category": "video",
+   "description": "NewPipe fork with SponsorBlock and Return YouTube Dislike built in.",
+   "icon": "https://raw.githubusercontent.com/polymorphicshade/Tubular/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "LibreTube",
+   "packageName": "com.github.libretube",
+   "source": "GITHUB",
+   "repo": "libre-tube/LibreTube",
+   "category": "video",
+   "description": "Privacy-friendly YouTube client powered by Piped.",
+   "icon": "https://raw.githubusercontent.com/libre-tube/LibreTube/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Nova Video Player",
+   "packageName": "org.courville.nova",
+   "source": "GITHUB",
+   "repo": "nova-video-player/aos-AVP",
+   "category": "players",
+   "description": "Media center for your local and network videos (SMB, UPnP, FTP), with TV leanback UI.",
+   "icon": "https://raw.githubusercontent.com/nova-video-player/aos-AVP/nova/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Just Player",
+   "packageName": "com.brouken.player",
+   "source": "GITHUB",
+   "repo": "moneytoo/Player",
+   "category": "players",
+   "description": "Simple ExoPlayer-based video player with wide format and subtitle support.",
+   "icon": "https://raw.githubusercontent.com/moneytoo/Player/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "mpv",
+   "packageName": "is.xyz.mpv",
+   "source": "GITHUB",
+   "repo": "mpv-android/mpv-android",
+   "category": "players",
+   "description": "The powerful mpv media player, with hardware decoding and remote-friendly controls.",
+   "icon": "https://raw.githubusercontent.com/mpv-android/mpv-android/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": "default"
+  },
+  {
+   "name": "Moonlight",
+   "packageName": "com.limelight",
+   "source": "GITHUB",
+   "repo": "moonlight-stream/moonlight-android",
+   "category": "games",
+   "description": "Stream PC games from your gaming PC (Sunshine / NVIDIA GameStream) to the TV.",
+   "icon": "https://raw.githubusercontent.com/moonlight-stream/moonlight-android/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": "nonRoot"
+  },
+  {
+   "name": "Lemuroid",
+   "packageName": "com.swordfish.lemuroid",
+   "source": "GITHUB",
+   "repo": "Swordfish90/Lemuroid",
+   "category": "games",
+   "description": "All-in-one retro game emulator with gamepad and TV support.",
+   "icon": "https://raw.githubusercontent.com/Swordfish90/Lemuroid/master/lemuroid-app/src/main/lemuroid_launcher-web.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "SuperTuxKart",
+   "packageName": "org.supertuxkart.stk",
+   "source": "GITHUB",
+   "repo": "supertuxkart/stk-code",
+   "category": "games",
+   "description": "3D open-source kart racer. Best with a gamepad.",
+   "icon": "https://raw.githubusercontent.com/supertuxkart/stk-code/master/android/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "TV Bro",
+   "packageName": "com.phlox.tvwebbrowser",
+   "source": "GITHUB",
+   "repo": "truefedex/tv-bro",
+   "category": "utilities",
+   "description": "Web browser designed for TV remotes, with voice search and downloads.",
+   "icon": "https://raw.githubusercontent.com/truefedex/tv-bro/master/metadata/en-US/images/icon.png",
+   "assetInclude": "geckoExcluded"
+  },
+  {
+   "name": "LocalSend",
+   "packageName": "org.localsend.localsend_app",
+   "source": "GITHUB",
+   "repo": "localsend/localsend",
+   "category": "utilities",
+   "description": "Send files between your phone, PC and TV over Wi-Fi, no internet needed.",
+   "icon": "https://raw.githubusercontent.com/localsend/localsend/main/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Material Files",
+   "packageName": "me.zhanghai.android.files",
+   "source": "GITHUB",
+   "repo": "zhanghai/MaterialFiles",
+   "category": "utilities",
+   "description": "Clean file manager with SMB, FTP, SFTP and WebDAV support.",
+   "icon": "https://raw.githubusercontent.com/zhanghai/MaterialFiles/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": "universal"
+  },
+  {
+   "name": "Amaze File Manager",
+   "packageName": "com.amaze.filemanager",
+   "source": "GITHUB",
+   "repo": "TeamAmaze/AmazeFileManager",
+   "category": "utilities",
+   "description": "Light file manager with network shares and an app manager view.",
+   "icon": "https://raw.githubusercontent.com/TeamAmaze/AmazeFileManager/release/4.0/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Termux",
+   "packageName": "com.termux",
+   "source": "GITHUB",
+   "repo": "termux/termux-app",
+   "category": "tools",
+   "description": "Linux terminal environment and package manager.",
+   "icon": "https://raw.githubusercontent.com/termux/termux-app/master/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  },
+  {
+   "name": "Obtainium",
+   "packageName": "dev.imranr.obtainium",
+   "source": "GITHUB",
+   "repo": "ImranR98/Obtainium",
+   "category": "tools",
+   "description": "Get app updates straight from their GitHub, GitLab and other release pages.",
+   "icon": "https://raw.githubusercontent.com/ImranR98/Obtainium/main/fastlane/metadata/android/en-US/images/icon.png",
+   "assetInclude": ""
+  }
+ ]
+}

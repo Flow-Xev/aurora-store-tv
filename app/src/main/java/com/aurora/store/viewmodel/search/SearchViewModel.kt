@@ -29,6 +29,7 @@ import com.aurora.store.data.event.AuthEvent
 import com.aurora.store.data.model.SearchFilter
 import com.aurora.store.data.paging.GenericPagingSource.Companion.manualPager
 import com.aurora.store.data.providers.AuthProvider
+import com.aurora.store.data.oss.OssRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -40,14 +41,18 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     val authProvider: AuthProvider,
     private val webPlayClient: WebPlayClient,
     private val playClient: PlayClient,
-    private val compatFilter: CompatFilter
+    private val compatFilter: CompatFilter,
+    private val ossRepository: OssRepository
 ) : ViewModel() {
 
     private val _suggestions = MutableStateFlow<List<SearchSuggestion>>(emptyList())
@@ -78,19 +83,19 @@ class SearchViewModel @Inject constructor(
         fun StreamBundle.flatApps(): List<App> =
             clusters.flatMap { it.apps }.distinctBy { app -> app.packageName }
 
+        // Packages already listed, so an app from Play and from GitHub/GitLab appears once
+        val shown = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
         manualPager { page ->
             val items = try {
-                val bundle = when (page) {
-                    1 -> webPlayClient.search.results(query)
-                    else -> cursor?.let { webPlayClient.search.next(query, it) }
-                }
-                cursor = bundle?.next
-                val apps = compatFilter.apps(bundle?.flatApps() ?: emptyList())
-                val exactMatch = if (page == 1) appForPackageName(query.trim()) else null
-                if (exactMatch != null) {
-                    listOf(exactMatch) + apps.filterNot { it.packageName == exactMatch.packageName }
+                if (page == 1) {
+                    shown.clear()
+                    firstPage(query, shown) { cursor = it }
                 } else {
-                    apps
+                    val bundle = cursor?.let { webPlayClient.search.next(query, it) }
+                    cursor = bundle?.next
+                    compatFilter.apps(bundle?.flatApps() ?: emptyList())
+                        .filter { shown.add(it.packageName) }
                 }
             } catch (exception: PlayException.Unauthorized) {
                 Log.w(TAG, "Search returned ${exception.code}, redirecting to Splash")
@@ -102,6 +107,54 @@ class SearchViewModel @Inject constructor(
             .cachedIn(viewModelScope)
             .onEach { _apps.value = it }
             .launchIn(viewModelScope)
+    }
+
+    /**
+     * Play's first page merged with open-source matches: catalog and tracked repos first (an
+     * app that is also on Play keeps its Play entry and gets an "Open source" badge), then a
+     * few GitHub repos. GitHub is asked at most once per query (cached) and never holds up Play.
+     */
+    private suspend fun firstPage(
+        query: String,
+        shown: MutableSet<String>,
+        onCursor: (BundleCursor?) -> Unit
+    ): List<App> = coroutineScope {
+        val remote = async {
+            withTimeoutOrNull(5_000) { runCatching { ossRepository.searchGitHub(query) }.getOrNull() }
+                .orEmpty()
+        }
+        val local = ossRepository.searchLocal(query)
+
+        val play = try {
+            val bundle = webPlayClient.search.results(query)
+            onCursor(bundle.next)
+            fun StreamBundle.allApps(): List<App> =
+                clusters.flatMap { it.apps }.distinctBy { app -> app.packageName }
+            val apps = compatFilter.apps(bundle.allApps())
+            val exactMatch = appForPackageName(query.trim())
+            if (exactMatch != null) {
+                listOf(exactMatch) + apps.filterNot { it.packageName == exactMatch.packageName }
+            } else {
+                apps
+            }
+        } catch (exception: PlayException.Unauthorized) {
+            throw exception
+        } catch (exception: kotlinx.coroutines.CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            // Play failing must not hide open-source matches; with none, report the error
+            if (local.isEmpty()) throw exception
+            Log.w(TAG, "Play search failed, showing open-source matches only", exception)
+            emptyList()
+        }
+
+        val playPackages = play.map { it.packageName }.toSet()
+        val ossLocal = local.filter { it.key !in playPackages }.map { ossRepository.toApp(it) }
+        val ossRemote = remote.await()
+            .filter { it.key !in playPackages && local.none { l -> l.key == it.key } }
+            .map { ossRepository.toApp(it) }
+
+        (ossLocal + play + ossRemote).filter { shown.add(it.packageName) }
     }
 
     private suspend fun appForPackageName(query: String): App? {

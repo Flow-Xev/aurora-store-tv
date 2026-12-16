@@ -52,6 +52,8 @@ import com.aurora.store.compose.ui.installed.InstalledScreen
 import com.aurora.store.compose.ui.main.MainScreen
 import com.aurora.store.compose.ui.notifications.NotificationsScreen
 import com.aurora.store.compose.ui.onboarding.OnboardingScreen
+import com.aurora.store.compose.ui.oss.OssAddRepoScreen
+import com.aurora.store.compose.ui.oss.OssBrowseScreen
 import com.aurora.store.compose.ui.preferences.NotificationPreferenceScreen
 import com.aurora.store.compose.ui.preferences.SettingsScreen
 import com.aurora.store.compose.ui.preferences.UIPreferenceScreen
@@ -220,6 +222,8 @@ fun NavDisplay(startDestination: NavKey) {
             Destination.UpdatesPreference -> backstack.add(Screen.UpdatesPreference)
             Destination.SourceFilters -> backstack.add(Screen.SourceFilters)
             Destination.SecurityPreference -> backstack.add(Screen.SecurityPreference)
+            Destination.OssBrowse -> backstack.add(Screen.OssBrowse)
+            Destination.OssAddRepo -> backstack.add(Screen.OssAddRepo)
         }
     }
 
@@ -361,6 +365,8 @@ fun NavDisplay(startDestination: NavKey) {
             entry<Screen.UpdatesPreference> { UpdatesPreferenceScreen(onNavigateTo = ::navigate) }
             entry<Screen.SourceFilters> { SourceFiltersScreen() }
             entry<Screen.SecurityPreference> { SecurityPreferenceScreen() }
+            entry<Screen.OssBrowse> { OssBrowseScreen(onNavigateTo = ::navigate) }
+            entry<Screen.OssAddRepo> { OssAddRepoScreen(onNavigateTo = ::navigate) }
         }
     )
 }
