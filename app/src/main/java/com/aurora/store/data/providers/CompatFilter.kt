@@ -37,7 +37,14 @@ class CompatFilter @Inject constructor(
             try {
                 unknown.chunked(50).forEach { chunk ->
                     val served = playClient.apps.details(chunk).map { it.packageName }.toSet()
-                    chunk.forEach { verdicts[it] = it in served }
+                    // An empty answer for a whole batch means the session served nothing at
+                    // all (bad or stale session), not that every app is incompatible: hide
+                    // nothing in that case.
+                    if (served.isNotEmpty()) {
+                        chunk.forEach { verdicts[it] = it in served }
+                    } else {
+                        Log.w("CompatFilter", "Session served none of ${chunk.size} apps, not filtering")
+                    }
                 }
             } catch (exception: Exception) {
                 Log.w("CompatFilter", "Compatibility check failed, showing unfiltered", exception)
