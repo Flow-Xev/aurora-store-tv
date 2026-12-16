@@ -820,6 +820,9 @@
     <string name="oss_row_picks">Open source picks for TV</string>
     <string name="oss_row_players">Media players</string>
     <string name="oss_row_tools">Tools</string>
+    <string name="oss_row_top">Most starred open source</string>
+    <string name="oss_row_top_desc">%1$d TV apps from GitHub that install on this device, ranked by stars</string>
+    <string name="oss_filter_only">Open source</string>
     <string name="oss_row_tracked">Your GitHub &amp; GitLab apps</string>
     <string name="oss_row_trending">Trending on GitHub</string>
     <string name="oss_row_trending_desc">Popular Android TV projects with APK releases</string>

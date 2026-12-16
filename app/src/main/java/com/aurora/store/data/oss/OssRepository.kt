@@ -37,7 +37,8 @@ import kotlinx.serialization.json.Json
 class OssRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val http: OssHttp,
-    private val json: Json
+    private val json: Json,
+    val shelf: OssShelf
 ) {
     companion object {
         private const val TAG = "OssRepository"
@@ -59,6 +60,9 @@ class OssRepository @Inject constructor(
             RegexOption.IGNORE_CASE
         )
         private val SHORT_REPO = Regex("^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+        private val SHELF_CODE = Regex("^\\d{5,6}$")
+        private val OWNER_ONLY = Regex("^(?:user:|@)?([A-Za-z0-9_.-]+)/$")
+        const val MIN_STARS = OssShelf.MIN_STARS
     }
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -101,17 +105,45 @@ class OssRepository @Inject constructor(
 
     // ---------- Refs ----------
 
-    fun refOf(entry: OssCatalogEntry) = OssRef(
-        source = entry.source,
-        repo = entry.repo,
-        packageName = entry.packageName,
-        name = entry.name,
-        description = entry.description,
-        icon = entry.icon,
-        category = OssCategory.of(entry.category),
-        assetInclude = entry.assetInclude,
-        inCatalog = true
-    )
+    fun refOf(entry: OssCatalogEntry): OssRef {
+        val shelfApp = if (entry.source == OssSource.GITHUB) shelf.byRepo(entry.repo) else null
+        return OssRef(
+            source = entry.source,
+            repo = entry.repo,
+            packageName = entry.packageName,
+            name = entry.name,
+            description = entry.description.ifBlank { shelfApp?.description.orEmpty() },
+            icon = entry.icon.ifBlank { shelfApp?.art?.icon.orEmpty() },
+            category = OssCategory.of(entry.category),
+            assetInclude = entry.assetInclude,
+            inCatalog = true,
+            stars = shelfApp?.stars ?: 0,
+            room = shelfApp?.room.orEmpty()
+        )
+    }
+
+    /** An app from the Open Shelf catalog. */
+    fun refOf(app: ShelfApp): OssRef {
+        catalog.firstOrNull { it.repo.equals(app.repo, true) }?.let { return refOf(it) }
+        return OssRef(
+            source = OssSource.GITHUB,
+            repo = app.repo,
+            packageName = app.packageName?.ifBlank { null },
+            name = app.name.ifBlank { app.repo.substringAfterLast('/') },
+            description = app.description,
+            icon = app.art.icon.orEmpty(),
+            stars = app.stars,
+            room = app.room
+        )
+    }
+
+    fun shelfRefs(): List<OssRef> = shelf.apps.value.map { refOf(it) }
+
+    /** Curated entries hidden when the Shelf knows the repo has fewer than 10 stars. */
+    private fun visibleCatalog(): List<OssCatalogEntry> = catalog.filter { entry ->
+        val known = if (entry.source == OssSource.GITHUB) shelf.byRepo(entry.repo) else null
+        known == null || known.stars >= MIN_STARS
+    }
 
     private fun refOf(repo: OssTrackedRepo): OssRef {
         val inCatalog = catalog.firstOrNull { it.repo.equals(repo.repo, true) }
@@ -123,7 +155,7 @@ class OssRepository @Inject constructor(
         )
     }
 
-    fun catalogRefs(): List<OssRef> = catalog.map { refOf(it) }
+    fun catalogRefs(): List<OssRef> = visibleCatalog().map { refOf(it) }
 
     fun trackedRefs(): List<OssRef> = _tracked.value.map { refOf(it) }
 
@@ -134,6 +166,7 @@ class OssRepository @Inject constructor(
     fun lookup(key: String): OssRef? {
         catalog.firstOrNull { it.packageName == key }?.let { return refOf(it) }
         _tracked.value.firstOrNull { it.packageName == key }?.let { return refOf(it) }
+        shelf.byPackage(key)?.let { return refOf(it) }
         records().firstOrNull { it.packageName == key }?.let { record ->
             return catalog.firstOrNull { it.repo.equals(record.repo, true) }?.let { refOf(it) }
                 ?: OssRef(record.source, record.repo, record.packageName, key.substringAfterLast('.'))
@@ -145,6 +178,7 @@ class OssRepository @Inject constructor(
                     ?.let { return refOf(it) }
                 _tracked.value.firstOrNull { it.repo.equals(repo, true) && it.source == source }
                     ?.let { return refOf(it) }
+                if (source == OssSource.GITHUB) shelf.byRepo(repo)?.let { return refOf(it) }
                 if (repo.contains('/')) {
                     return OssRef(source, repo, null, repo.substringAfterLast('/'))
                 }
@@ -353,12 +387,43 @@ class OssRepository @Inject constructor(
         OssText.excerpt(text)
     }.getOrDefault("")
 
-    /** Everything for the details page. Throws [OssRateLimitException] with no cached copy. */
+    /**
+     * Everything for the details page. With an Open Shelf entry the APK list (real ABI and
+     * SHA-256) comes from the catalog, so the page works even when GitHub's anonymous quota is
+     * used up; the API only adds release notes or a newer release when it can.
+     * Throws [OssRateLimitException] with no cached copy and no catalog entry.
+     */
     suspend fun load(ref: OssRef): OssApp = coroutineScope {
-        val info = async { repoInfo(ref) }
-        val release = async { latestRelease(ref) }
-        val loadedRelease = release.await()
-        val loadedInfo = info.await()
+        val shelfApp = if (ref.source == OssSource.GITHUB) shelf.byRepo(ref.repo) else null
+        val info = async {
+            if (shelfApp != null && http.isRateLimited) null else runCatching { repoInfo(ref) }
+                .getOrElse { if (shelfApp == null) throw it else null }
+        }
+        val apiRelease = async {
+            if (shelfApp != null && http.isRateLimited) null else runCatching { latestRelease(ref) }
+                .getOrElse { if (shelfApp == null) throw it else null }
+        }
+        val fromShelf = shelfApp?.release()
+        val fromApi = apiRelease.await()
+        val loadedRelease = when {
+            fromShelf == null -> fromApi
+            fromApi == null -> fromShelf
+            OssVersion.normalize(fromApi.tag) == OssVersion.normalize(fromShelf.tag) ->
+                fromShelf.copy(notes = fromApi.notes, title = fromApi.title, url = fromApi.url)
+            OssAssetPicker.pick(fromApi, ref.assetInclude) != null -> fromApi
+            else -> fromShelf
+        }
+        val loadedInfo = info.await() ?: shelfApp?.let {
+            OssRepoInfo(
+                fullName = it.repo,
+                description = it.desc.ifBlank { it.note },
+                stars = it.stars,
+                avatarUrl = it.art.icon ?: ref.fallbackIcon,
+                webUrl = ref.webUrl,
+                topics = it.topics,
+                archived = it.archived
+            )
+        }
         val readme = if (ref.description.isBlank() && loadedInfo?.description.isNullOrBlank()) {
             readme(ref)
         } else {
@@ -405,13 +470,20 @@ class OssRepository @Inject constructor(
      * Popular Android TV repos on GitHub that publish an APK this box can run. Launchers are
      * left out on purpose. Cached for 12 hours; returns nothing (never throws) on failure.
      */
-    suspend fun trending(limit: Int = 12): List<Pair<OssRef, Int>> = withContext(Dispatchers.IO) {
+    suspend fun trending(limit: Int = 20): List<Pair<OssRef, Int>> = withContext(Dispatchers.IO) {
+        shelf.refresh()
+        val fromShelf = shelf.apps.value
+            .filter { it.trend > 0 && it.forkOf == null && !it.archived }
+            .sortedByDescending { it.trend }
+            .take(limit)
+            .map { refOf(it) to it.stars }
+        if (fromShelf.size >= 6) return@withContext fromShelf
         runCatching {
             val url = "$GH/search/repositories?q=topic:android-tv+fork:false+archived:false" +
                 "&sort=stars&order=desc&per_page=30"
             val result = json.decodeFromString(GhSearch.serializer(), http.get(url, TRENDING_TTL))
             val candidates = result.items
-                .filterNot { isLauncher(it) || it.archived }
+                .filterNot { isLauncher(it) || it.archived || it.stars < MIN_STARS }
                 .take(limit + 6)
                 .map { refFromGitHub(it) to it.stars }
             candidates.map { pair -> async { pair.takeIf { hasApk(it.first) } } }
@@ -419,30 +491,111 @@ class OssRepository @Inject constructor(
         }.onFailure { Log.w(TAG, "Trending failed", it) }.getOrDefault(emptyList())
     }
 
-    /** Catalog and tracked repos matching [query]. */
-    fun searchLocal(query: String): List<OssRef> {
+    /**
+     * Open-source apps matching [query] from the Open Shelf catalog, the curated TV catalog and
+     * tracked repos. Every word must match. Name matches rank above description matches, then by
+     * stars; a fork or repack sits below its original. A 5-6 digit number is an Open Shelf code.
+     */
+    fun searchLocal(query: String, limit: Int = 40): List<OssRef> {
         val q = query.trim().lowercase()
-        if (q.length < 2) return emptyList()
-        return (catalogRefs() + trackedRefs()).filter {
-            it.name.lowercase().contains(q) || it.repo.lowercase().contains(q) ||
-                it.description.lowercase().contains(q) || it.packageName?.lowercase() == q
-        }.distinctBy { it.key }
+        if (q.isEmpty()) return emptyList()
+        parseRepoUrl(q)?.let { (source, repo) ->
+            lookup(source.keyPrefix + repo)?.let { if (it.inCatalog || shelf.byRepo(repo) != null) return listOf(it) }
+        }
+        if (SHELF_CODE.matches(q)) {
+            return shelf.apps.value.filter { it.code?.toString() == q }.map { refOf(it) }
+        }
+        val words = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty() || q.length < 2) return emptyList()
+
+        data class Hit(val ref: OssRef, val tier: Int, val stars: Int)
+
+        fun tierOf(name: String, repo: String, hay: String, fork: Boolean): Int? {
+            if (!words.all { hay.contains(it) }) return null
+            val n = name.lowercase()
+            var tier = when {
+                n == q || repo.lowercase().substringAfterLast('/') == q -> 0
+                n.startsWith(q) -> 1
+                words.all { n.contains(it) } -> 2
+                words.all { repo.lowercase().contains(it) } -> 3
+                else -> 4
+            }
+            if (fork) tier += 1
+            return tier
+        }
+
+        val hits = mutableListOf<Hit>()
+        shelf.apps.value.forEach { app ->
+            tierOf(app.name, app.repo, app.haystack, app.forkOf != null || app.basedOn != null)
+                ?.let { hits += Hit(refOf(app), it, app.stars) }
+        }
+        (catalogRefs() + trackedRefs()).forEach { ref ->
+            val hay = "${ref.name} ${ref.repo} ${ref.description} ${ref.packageName.orEmpty()}".lowercase()
+            tierOf(ref.name, ref.repo, hay, false)?.let { hits += Hit(ref, it, ref.stars) }
+        }
+        return hits
+            .sortedWith(compareBy<Hit> { it.tier }.thenByDescending { it.stars })
+            .distinctBy { it.ref.key }
+            .take(limit)
+            .map { it.ref }
     }
 
-    /** GitHub repos for [query] that look like Android apps and ship a usable APK. */
-    suspend fun searchGitHub(query: String, limit: Int = 4): List<OssRef> = withContext(Dispatchers.IO) {
+    /** Titles and icons for the search box's suggestions. */
+    fun suggest(query: String, limit: Int = 4): List<OssRef> =
+        if (query.trim().length < 2) emptyList() else searchLocal(query, limit)
+
+    /**
+     * GitHub repos for [query]: a repo link or `owner/repo` opens that repo directly, `owner/`
+     * lists that owner's repos, anything else searches GitHub. Only repos with at least 10 stars
+     * whose latest release has an APK this device can run, most stars first.
+     */
+    suspend fun searchGitHub(query: String, limit: Int = 8): List<OssRef> = withContext(Dispatchers.IO) {
         val q = query.trim()
-        if (q.length < 3 || http.isRateLimited) return@withContext emptyList()
+        if (q.length < 2 || http.isRateLimited) return@withContext emptyList()
         runCatching {
-            val url = "$GH/search/repositories?q=${encode("$q topic:android in:name,description")}" +
-                "&per_page=8"
+            parseRepoUrl(q)?.takeIf { q.contains('/') }?.let { (source, repo) ->
+                val ref = lookup(source.keyPrefix + repo) ?: OssRef(source, repo, null, repo.substringAfterLast('/'))
+                val info = repoInfo(ref)
+                val named = ref.copy(
+                    repo = info?.fullName?.ifBlank { null } ?: ref.repo,
+                    description = ref.description.ifBlank { info?.description.orEmpty() },
+                    stars = info?.stars ?: ref.stars,
+                    icon = ref.icon.ifBlank { info?.avatarUrl.orEmpty() }
+                )
+                OssIndex.mark(named.key, badgeFor(source))
+                // A repo asked for by name is shown even under 10 stars, but only if it installs
+                return@runCatching if (hasApk(named)) listOf(named) else emptyList()
+            }
+            val owner = OWNER_ONLY.find(q)?.groupValues?.get(1)
+            val terms = if (owner != null) "user:$owner" else "$q in:name,description,topics"
+            val url = "$GH/search/repositories?q=" +
+                encode("$terms stars:>=$MIN_STARS fork:false archived:false") +
+                "&sort=stars&order=desc&per_page=20"
             val result = json.decodeFromString(GhSearch.serializer(), http.get(url))
-            result.items.filterNot { isLauncher(it) || it.archived || it.stars < 100 }
-                .take(limit + 2)
-                .map { refFromGitHub(it) }
-                .map { ref -> async { ref.takeIf { hasApk(it) } } }
-                .awaitAll().filterNotNull().take(limit)
+            result.items
+                .filter { it.stars >= MIN_STARS && !it.archived }
+                .filter { owner != null || looksAndroid(it) }
+                .map { refFromGitHub(it).copy(stars = it.stars) }
+                .let { refs ->
+                    // Repos the Shelf already vetted cost nothing; check at most 5 unknown ones
+                    // so one search never burns GitHub's 60-an-hour anonymous quota
+                    val known = refs.filter { shelf.byRepo(it.repo) != null }
+                    val unknown = refs.filter { shelf.byRepo(it.repo) == null }.take(5)
+                        .map { ref -> async { ref.takeIf { hasApk(it) } } }
+                        .awaitAll().filterNotNull()
+                    known + unknown
+                }
+                .sortedByDescending { it.stars }
+                .take(limit)
         }.getOrDefault(emptyList())
+    }
+
+    private fun looksAndroid(repo: GhRepo): Boolean {
+        if (shelf.byRepo(repo.fullName) != null) return true
+        val text = (repo.name + " " + repo.description.orEmpty() + " " + repo.topics.joinToString(" "))
+            .lowercase()
+        return listOf("android", "apk", "tv", "leanback", "kotlin", "flutter", "player", "app")
+            .any { it in text }
     }
 
     // ---------- Updates ----------
@@ -454,7 +607,13 @@ class OssRepository @Inject constructor(
     suspend fun checkUpdates(): List<OssUpdate> = withContext(Dispatchers.IO) {
         _checkingUpdates.value = true
         try {
-            val refs = (catalogRefs() + trackedRefs())
+            val shelfInstalled = shelf.apps.value.filter { app ->
+                val pkg = app.packageName ?: return@filter false
+                PackageUtil.isInstalled(context, pkg) &&
+                    PackageUtil.getInstalledVersionCode(context, pkg) < app.versionCode &&
+                    (app.certSha256 == null || app.certSha256 in OssSignatures.installed(context, pkg))
+            }.map { refOf(it) }
+            val refs = (catalogRefs() + trackedRefs() + shelfInstalled)
                 .filter { it.packageName != null }
                 .distinctBy { it.packageName }
                 .filter { ref ->
@@ -466,12 +625,21 @@ class OssRepository @Inject constructor(
                     releaseChecks.withPermit {
                         runCatching {
                             val pkg = ref.packageName!!
-                            val release = latestRelease(ref) ?: return@runCatching null
+                            val release = shelf.byRepo(ref.repo)?.takeIf { it.packageName == pkg }
+                                ?.let { app ->
+                                    if (PackageUtil.getInstalledVersionCode(context, pkg) < app.versionCode) {
+                                        app.release()
+                                    } else {
+                                        return@runCatching null
+                                    }
+                                }
+                                ?: latestRelease(ref) ?: return@runCatching null
                             val asset = OssAssetPicker.pick(release, ref.assetInclude)
                                 ?: return@runCatching null
                             val installed = PackageUtil.getInstalledVersionName(context, pkg)
                             val latest = OssVersion.normalize(release.tag)
-                            if (OssVersion.isNewer(latest, installed)) {
+                            val viaShelf = shelf.byRepo(ref.repo)?.packageName == pkg
+                            if (viaShelf || OssVersion.isNewer(latest, installed)) {
                                 OssUpdate(ref, pkg, installed, latest, release, asset)
                             } else {
                                 null
@@ -494,7 +662,7 @@ class OssRepository @Inject constructor(
     // ---------- Play-model bridge ----------
 
     /** An [App] for Aurora's existing rows and lists; tapping it opens the details page. */
-    fun toApp(ref: OssRef, stars: Int? = null): App = App(
+    fun toApp(ref: OssRef, stars: Int? = ref.stars.takeIf { it > 0 }): App = App(
         packageName = ref.key,
         displayName = ref.name,
         developerName = ref.owner.substringAfterLast('/').ifBlank { ref.source.label },

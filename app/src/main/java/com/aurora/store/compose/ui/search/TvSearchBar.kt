@@ -257,7 +257,7 @@ internal fun TvSearchBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 48.dp, vertical = 20.dp)
+            .padding(start = 48.dp, end = 48.dp, top = 12.dp, bottom = 4.dp)
             .onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyUp &&
                     (it.key == Key.Search || it.key == Key.VoiceAssist || it.key == Key.Assist)

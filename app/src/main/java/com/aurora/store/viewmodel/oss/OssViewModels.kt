@@ -25,6 +25,7 @@ import com.aurora.store.data.oss.OssTask
 import com.aurora.store.data.oss.OssTrackedRepo
 import com.aurora.store.data.oss.OssUpdate
 import com.aurora.store.data.oss.OssVersion
+import com.aurora.store.data.oss.ShelfApp
 import com.aurora.store.util.PackageUtil
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -167,6 +168,11 @@ class OssHomeViewModel @Inject constructor(
     val repository: OssRepository
 ) : ViewModel() {
 
+    private companion object {
+        const val ROW = 30
+        val HIDDEN_FROM_PICKS = setOf("Games", "Launchers", "Other")
+    }
+
     private val _trending = MutableStateFlow<List<App>>(emptyList())
     val trending: StateFlow<List<App>> = _trending.asStateFlow()
 
@@ -174,6 +180,9 @@ class OssHomeViewModel @Inject constructor(
     val trendingLoaded: StateFlow<Boolean> = _trendingLoaded.asStateFlow()
 
     val tracked: StateFlow<List<OssTrackedRepo>> = repository.tracked
+
+    /** The Open Shelf catalog; rows rebuild when it arrives. */
+    val shelfApps: StateFlow<List<ShelfApp>> = repository.shelf.apps
 
     init {
         viewModelScope.launch {
@@ -184,15 +193,44 @@ class OssHomeViewModel @Inject constructor(
 
     fun appsIn(category: OssCategory): List<App> = repository.catalogRefs()
         .filter { it.category == category }
+        .sortedByDescending { it.stars }
         .map { repository.toApp(it) }
 
-    /** TV picks for the Apps page: everything but games, one per package. */
-    fun picks(): List<App> = OssCategory.entries
-        .filter { it != OssCategory.GAMES }
-        .flatMap { appsIn(it) }
+    private fun shelfTop(filter: (ShelfApp) -> Boolean): List<App> = shelfApps.value
+        .asSequence()
+        .filter { it.forkOf == null && filter(it) }
+        .take(ROW)
+        .map { repository.toApp(repository.refOf(it), it.stars) }
+        .toList()
+
+    /** TV picks for the Apps page: curated apps, then the most-starred installable TV apps. */
+    fun picks(): List<App> = (
+        OssCategory.entries.filter { it != OssCategory.GAMES }.flatMap { appsIn(it) } +
+            shelfTop { it.room !in HIDDEN_FROM_PICKS }
+        ).distinctBy { it.packageName }.take(ROW + 10)
+
+    fun games(): List<App> = (appsIn(OssCategory.GAMES) + shelfTop { it.room == "Games" })
         .distinctBy { it.packageName }
 
-    fun games(): List<App> = appsIn(OssCategory.GAMES)
+    fun topStarred(): List<App> = shelfTop { true }
+
+    /** Open Shelf's rooms (Streaming, Video players, Music, …), biggest first, "Other" last. */
+    fun rooms(): List<Pair<String, List<App>>> = shelfApps.value
+        .groupBy { it.room.ifBlank { "Other" } }
+        .toList()
+        .sortedWith(compareBy<Pair<String, List<ShelfApp>>> { it.first == "Other" }
+            .thenByDescending { it.second.size })
+        .map { (room, apps) ->
+            room to apps.filter { it.forkOf == null }.take(ROW)
+                .map { repository.toApp(repository.refOf(it), it.stars) }
+        }
+        .filter { it.second.size > 1 }
+
+    /** Hand-picked starter packs from Open Shelf ("New TV", "Home media", …). */
+    fun packs(): List<Pair<String, List<App>>> = repository.shelf.packs.value.map { pack ->
+        pack.title to pack.repos.mapNotNull { repository.shelf.byRepo(it) }
+            .map { repository.toApp(repository.refOf(it), it.stars) }
+    }.filter { it.second.size > 1 }
 
     fun trackedApps(): List<App> = repository.trackedRefs().map { repository.toApp(it) }
         .distinctBy { it.packageName }

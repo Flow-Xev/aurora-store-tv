@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aurora.store.R
 import com.aurora.store.compose.composition.LocalUI
 import com.aurora.store.compose.composition.UI
@@ -51,9 +52,13 @@ fun SourceLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 0.dp),
         text = text,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            letterSpacing = 0.2.sp
+        ),
         color = MaterialTheme.colorScheme.onTertiaryContainer,
         maxLines = 1
     )

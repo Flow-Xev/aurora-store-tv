@@ -63,6 +63,8 @@ class SearchViewModel @Inject constructor(
     val apps = combine(searchFilter, _apps) { filter, pagingData ->
         pagingData.filter { app ->
             when {
+                filter.openSourceOnly &&
+                    com.aurora.store.data.oss.OssIndex.badge(app.packageName) == null -> false
                 filter.noAds && app.containsAds -> false
                 filter.isFree && !app.isFree -> false
                 filter.noGMS && app.requiresGMS() -> false
@@ -123,7 +125,7 @@ class SearchViewModel @Inject constructor(
             withTimeoutOrNull(5_000) { runCatching { ossRepository.searchGitHub(query) }.getOrNull() }
                 .orEmpty()
         }
-        val local = ossRepository.searchLocal(query)
+        val local = ossRepository.searchLocal(query, limit = 12)
 
         val play = try {
             val bundle = webPlayClient.search.results(query)
@@ -143,7 +145,7 @@ class SearchViewModel @Inject constructor(
             throw exception
         } catch (exception: Exception) {
             // Play failing must not hide open-source matches; with none, report the error
-            if (local.isEmpty()) throw exception
+            if (local.isEmpty() && remote.await().isEmpty()) throw exception
             Log.w(TAG, "Play search failed, showing open-source matches only", exception)
             emptyList()
         }
@@ -169,11 +171,17 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** Open-source matches first (with their icons), then Play's suggestions, no duplicates. */
     fun fetchSuggestions(query: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            _suggestions.value = webPlayClient.search.suggestions(query)
+            val oss = runCatching { ossRepository.suggest(query, 4) }.getOrDefault(emptyList())
+                .map { SearchSuggestion(title = it.name, imageUrl = it.icon.ifBlank { it.fallbackIcon }) }
+            _suggestions.value = oss
+            val play = runCatching { webPlayClient.search.suggestions(query) }.getOrDefault(emptyList())
                 .filter { it.title.isNotBlank() }
-                .take(5)
+            _suggestions.value = (oss + play)
+                .distinctBy { it.title.trim().lowercase() }
+                .take(8)
         }
     }
 

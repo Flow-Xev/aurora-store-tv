@@ -86,7 +86,9 @@ data class OssRef(
     val icon: String = "",
     val category: OssCategory? = null,
     val assetInclude: String = "",
-    val inCatalog: Boolean = false
+    val inCatalog: Boolean = false,
+    val stars: Int = 0,
+    val room: String = ""
 ) {
     /** Package name when known, else a stable pseudo key such as `github:owner/repo`. */
     val key: String get() = packageName ?: pseudoKey
@@ -109,7 +111,14 @@ data class OssRef(
         }
 }
 
-data class OssAsset(val name: String, val url: String, val size: Long, val sha256: String?)
+data class OssAsset(
+    val name: String,
+    val url: String,
+    val size: Long,
+    val sha256: String?,
+    /** ABI read from the APK itself (Open Shelf catalog): "any"/"universal" or an Android ABI. */
+    val abi: String? = null
+)
 
 data class OssRelease(
     val tag: String,

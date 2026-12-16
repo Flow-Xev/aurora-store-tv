@@ -7,14 +7,16 @@ package com.aurora.store.data.oss
 import android.os.Build
 
 /**
- * Chooses the APK of a release that fits this device: the device's own ABI first
- * (armeabi-v7a on the Jio box), then universal / ABI-less builds. Builds only for other ABIs
- * (arm64-only, x86) are never offered on a 32-bit box. TV-named variants win ties.
+ * Chooses the APK of a release that fits this device. Order: a build for the device's primary
+ * ABI, then a universal / ABI-less build, then a build for a secondary ABI the device can still
+ * run (armeabi-v7a on a 64-bit box). Builds for ABIs the device can't run are never offered.
+ * TV-named variants win ties; debug, store-flavoured and root builds lose.
  */
 object OssAssetPicker {
 
     private val ARM64 = Regex("(arm64|aarch64|armv8|arm-v8)", RegexOption.IGNORE_CASE)
-    private val X86 = Regex("(x86|x64|amd64|i686)", RegexOption.IGNORE_CASE)
+    private val X86_64 = Regex("(x86[-_]?64|x64|amd64)", RegexOption.IGNORE_CASE)
+    private val X86 = Regex("(x86|i686|i386)", RegexOption.IGNORE_CASE)
     private val ARMV7 = Regex(
         "(armeabi|armv7|arm32|arm-v7|armhf|(^|[-_.])arm([-_.]|$))",
         RegexOption.IGNORE_CASE
@@ -30,27 +32,31 @@ object OssAssetPicker {
     )
 
     private val deviceAbis: List<String> by lazy { Build.SUPPORTED_ABIS.toList() }
-    private val supportsArm64 get() = deviceAbis.any { it.startsWith("arm64") }
-    private val supportsArm32 get() = deviceAbis.any { it.startsWith("armeabi") }
-    private val supportsX86 get() = deviceAbis.any { it.startsWith("x86") }
 
-    /** Score of an asset name, or null if it cannot run here. */
-    fun score(name: String): Int? {
+    /** Rank of [abi] on this device: 0 = primary, higher = less preferred, null = can't run. */
+    private fun abiRank(abi: String): Int? = deviceAbis.indexOf(abi).takeIf { it >= 0 }
+
+    /** Android ABI an asset name targets, "" for universal / unknown, null for non-APKs. */
+    private fun abiOfName(lower: String): String = when {
+        UNIVERSAL.containsMatchIn(lower) -> ""
+        ARM64.containsMatchIn(lower) -> "arm64-v8a"
+        X86_64.containsMatchIn(lower) -> "x86_64"
+        ARMV7.containsMatchIn(lower) -> "armeabi-v7a"
+        X86.containsMatchIn(lower) -> "x86"
+        else -> ""
+    }
+
+    private fun baseScore(abi: String): Int? {
+        if (abi.isBlank() || abi == "any" || abi == "universal") return 80
+        val rank = abiRank(abi) ?: return null
+        return if (rank == 0) 100 else 60 - rank * 5
+    }
+
+    /** Score of an asset, or null if it cannot run here. */
+    fun score(name: String, knownAbi: String? = null): Int? {
         val lower = name.lowercase()
         if (!lower.endsWith(".apk")) return null
-        val isV7 = ARMV7.containsMatchIn(lower) && !ARM64.containsMatchIn(lower)
-        val isArm64 = ARM64.containsMatchIn(lower)
-        val isX86 = X86.containsMatchIn(lower)
-        val isUniversal = UNIVERSAL.containsMatchIn(lower)
-
-        var score = when {
-            isV7 -> if (supportsArm32) 100 else return null
-            isUniversal -> 60
-            isArm64 -> if (supportsArm64) 90 else return null
-            isX86 -> if (supportsX86) 90 else return null
-            else -> 50 // no ABI in the name: usually a universal build
-        }
-        if (isUniversal && (isArm64 || isX86) && !isV7) score = 40
+        var score = baseScore(knownAbi ?: abiOfName(lower)) ?: return null
         if (TV.containsMatchIn(lower)) score += 30
         if ("debug" in lower) score -= 40
         if (STORE_FLAVOUR.containsMatchIn(lower)) score -= 20
@@ -58,6 +64,8 @@ object OssAssetPicker {
         if ("legacy" in lower) score -= 5
         return score
     }
+
+    fun isCompatible(asset: OssAsset): Boolean = score(asset.name, asset.abi) != null
 
     /** APKs of [release] that can run here, best first. */
     fun compatible(release: OssRelease, include: String = ""): List<OssAsset> {
@@ -68,7 +76,7 @@ object OssAssetPicker {
             val filtered = regex?.let { r -> apks.filter { r.containsMatchIn(it.name) } }
             if (!filtered.isNullOrEmpty()) apks = filtered
         }
-        return apks.mapNotNull { asset -> score(asset.name)?.let { it to asset } }
+        return apks.mapNotNull { asset -> score(asset.name, asset.abi)?.let { it to asset } }
             .sortedWith(compareByDescending<Pair<Int, OssAsset>> { it.first }.thenBy { it.second.size })
             .map { it.second }
     }

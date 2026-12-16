@@ -92,7 +92,11 @@ fun OssBrowseScreen(
     val trending by viewModel.trending.collectAsStateWithLifecycle()
     val trendingLoaded by viewModel.trendingLoaded.collectAsStateWithLifecycle()
     val tracked by viewModel.tracked.collectAsStateWithLifecycle()
+    val shelf by viewModel.shelfApps.collectAsStateWithLifecycle()
     val trackedApps = remember(tracked) { viewModel.trackedApps() }
+    val packs = remember(shelf) { viewModel.packs() }
+    val rooms = remember(shelf) { viewModel.rooms() }
+    val top = remember(shelf) { viewModel.topStarred() }
     val onAppClick: (App) -> Unit = { onNavigateTo(Destination.AppDetails(it.packageName)) }
 
     Scaffold(
@@ -116,6 +120,23 @@ fun OssBrowseScreen(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_xsmall))
         ) {
+            if (top.size > 1) {
+                item(key = "h_top") {
+                    SectionHeader(
+                        title = stringResource(R.string.oss_row_top),
+                        subtitle = stringResource(R.string.oss_row_top_desc, shelf.size)
+                    )
+                }
+                item(key = "r_top") {
+                    ClusterRow(cluster = StreamCluster(id = "oss_top", apps = top), onAppClick = onAppClick)
+                }
+            }
+            packs.forEach { (title, apps) ->
+                item(key = "h_pack_$title") { SectionHeader(title = title) }
+                item(key = "r_pack_$title") {
+                    ClusterRow(cluster = StreamCluster(id = "pack_$title", apps = apps), onAppClick = onAppClick)
+                }
+            }
             OssCategory.entries.forEach { category ->
                 val apps = viewModel.appsIn(category)
                 if (apps.isNotEmpty()) {
@@ -177,6 +198,12 @@ fun OssBrowseScreen(
                         cluster = StreamCluster(id = OssRows.TRENDING, apps = trending),
                         onAppClick = onAppClick
                     )
+                }
+            }
+            rooms.forEach { (room, apps) ->
+                item(key = "h_room_$room") { SectionHeader(title = room) }
+                item(key = "r_room_$room") {
+                    ClusterRow(cluster = StreamCluster(id = "room_$room", apps = apps), onAppClick = onAppClick)
                 }
             }
         }

@@ -41,6 +41,7 @@ internal fun ForYouContent(
     val state by viewModel.liveData.observeAsState()
     val trending by ossViewModel.trending.collectAsStateWithLifecycle()
     val tracked by ossViewModel.tracked.collectAsStateWithLifecycle()
+    val shelf by ossViewModel.shelfApps.collectAsStateWithLifecycle()
 
     LaunchedEffect(category) {
         viewModel.getStreamBundle(category)
@@ -52,7 +53,7 @@ internal fun ForYouContent(
     val trackedTitle = stringResource(R.string.oss_row_tracked)
 
     // Open-source rows, mixed in with Play's rows rather than living in a tab of their own
-    val ossClusters = remember(category, trending, tracked) {
+    val ossClusters = remember(category, trending, tracked, shelf) {
         buildList {
             if (category == ContentType.GAME) {
                 add(ossCluster(OssRows.GAMES, gamesTitle, ossViewModel.games()))

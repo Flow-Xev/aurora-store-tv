@@ -233,7 +233,7 @@ private fun ScreenContent(
                         suggestions = if (textFieldState.text.toString().trim() == submitted) {
                             emptyList()
                         } else {
-                            suggestions.take(5)
+                            suggestions.take(8)
                         },
                         onSearch = { onRequestSearch(it) }
                     )
@@ -246,7 +246,8 @@ private fun ScreenContent(
                 modifier = Modifier
                     .padding(paddingValues)
                     .fillMaxSize()
-                    .padding(vertical = dimensionResource(R.dimen.spacing_medium))
+                    .padding(bottom = dimensionResource(R.dimen.spacing_small)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
             ) {
                 FilterHeader(
                     isEnabled = isSearching && results.loadState.refresh is LoadState.NotLoading,
@@ -354,6 +355,7 @@ private fun FilterHeader(
     val filters = listOfNotNull(
         R.string.action_filter_rating,
         R.string.app_info_downloads,
+        R.string.oss_filter_only,
         R.string.details_free,
         R.string.action_filter_no_ads,
         if (!isAnonymous) R.string.action_filter_no_gms else null
@@ -365,6 +367,8 @@ private fun FilterHeader(
             enabled = isEnabled,
             onClick = {
                 activeFilter = when (filter) {
+                    R.string.oss_filter_only ->
+                        activeFilter.copy(openSourceOnly = !activeFilter.openSourceOnly)
                     R.string.details_free -> activeFilter.copy(isFree = !activeFilter.isFree)
                     R.string.action_filter_no_ads -> activeFilter.copy(noAds = !activeFilter.noAds)
                     else -> activeFilter.copy(noGMS = !activeFilter.noGMS)
@@ -452,6 +456,7 @@ private fun FilterHeader(
             val isSelected = when (filter) {
                 R.string.action_filter_rating -> activeFilter.minRating > 0.0
                 R.string.app_info_downloads -> activeFilter.minInstalls > 0
+                R.string.oss_filter_only -> activeFilter.openSourceOnly
                 R.string.details_free -> activeFilter.isFree
                 R.string.action_filter_no_ads -> activeFilter.noAds
                 R.string.action_filter_no_gms -> activeFilter.noGMS
@@ -459,6 +464,7 @@ private fun FilterHeader(
             }
 
             when (filter) {
+                R.string.oss_filter_only,
                 R.string.details_free,
                 R.string.action_filter_no_ads,
                 R.string.action_filter_no_gms -> {
