@@ -32,7 +32,7 @@ class CompatFilter @Inject constructor(
 
     suspend fun apps(apps: List<App>): List<App> {
         if (!isTv || apps.isEmpty()) return apps
-        val unknown = apps.map { it.packageName }.filter { it !in verdicts }.distinct()
+        val unknown = apps.map { it.packageName }.filter { !verdicts.containsKey(it) }.distinct()
         if (unknown.isNotEmpty()) {
             try {
                 unknown.chunked(50).forEach { chunk ->
