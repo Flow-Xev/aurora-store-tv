@@ -263,9 +263,11 @@ class SpoofProvider @Inject constructor(
             }
             .maxByOrNull { sdk(it) }
         if (match != null) {
-            // Keep the box's real screen so Play filters out apps that can't handle a TV
-            // screen and serves density splits that fit it.
-            listOf("Screen.Density", "Screen.Width", "Screen.Height", "ScreenLayout").forEach { key ->
+            // Balanced: keep the box's real density so the image/resource splits Play serves fit
+            // the TV, but keep the phone's screen size/layout so Play doesn't hide ordinary
+            // phone apps for "screen size". ABI and API already match the box, so every app
+            // shown can install and run; apps Play still won't serve are hidden by CompatFilter.
+            listOf("Screen.Density").forEach { key ->
                 native.getProperty(key)?.takeIf { it.isNotBlank() }?.let { match.setProperty(key, it) }
             }
             Log.i(TAG, "TV: presenting as ${match.getProperty("UserReadableName")}")
