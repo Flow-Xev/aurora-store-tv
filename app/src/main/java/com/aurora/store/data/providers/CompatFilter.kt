@@ -36,7 +36,15 @@ class CompatFilter @Inject constructor(
         if (unknown.isNotEmpty()) {
             try {
                 unknown.chunked(50).forEach { chunk ->
-                    val served = playClient.apps.details(chunk).map { it.packageName }.toSet()
+                    val viaItems = playClient.apps.details(chunk).map { it.packageName }.toSet()
+                    // getItems can come back empty for every app on some boxes (its signed
+                    // request is rejected); /fdfe/bulkDetails is a second, independent lane.
+                    @Suppress("DEPRECATION")
+                    val served = viaItems.ifEmpty {
+                        runCatching { playClient.apps.fdfeBulkDetails(chunk) }.getOrDefault(emptyList())
+                            .filter { it.packageName.isNotBlank() && it.displayName.isNotBlank() }
+                            .map { it.packageName }.toSet()
+                    }
                     // An empty answer for a whole batch means the session served nothing at
                     // all (bad or stale session), not that every app is incompatible: hide
                     // nothing in that case.

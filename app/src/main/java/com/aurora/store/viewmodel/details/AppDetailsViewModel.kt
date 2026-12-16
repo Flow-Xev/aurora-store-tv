@@ -257,18 +257,31 @@ class AppDetailsViewModel @Inject constructor(
         val fb = runCatching {
             playClient.apps.details("com.whatsapp").packageName
         }.fold({ "OK" }, { it.javaClass.simpleName })
+        @Suppress("DEPRECATION")
+        val legacy = runCatching { playClient.apps.fdfeDetails("com.google.android.apps.maps").packageName }
+            .fold({ "OK" }, { it.javaClass.simpleName })
         "\n\nDevice: ${p.getProperty("UserReadableName")} | SDK ${p.getProperty("Build.VERSION.SDK_INT")}" +
             " | ${p.getProperty("Platforms")} | dpi ${p.getProperty("Screen.Density")}" +
             " | spoof ${spoofProvider.isDeviceSpoofEnabled}" +
             "\nSession: ${if (authProvider.isAnonymous) "anonymous" else "account"}" +
-            " | Maps $probe | WhatsApp $fb"
+            " | Maps $probe | WhatsApp $fb | legacy $legacy" +
+            " | clock ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}"
     }.getOrDefault("")
 
     fun fetchAppDetails(packageName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 _testingProgramSubscribed.value = null
-                val details = playClient.apps.details(packageName)
+                val details = try {
+                    playClient.apps.details(packageName)
+                } catch (notFound: PlayException.NotFound) {
+                    // getItems served nothing: fall back to the older /fdfe/details lane,
+                    // which some devices (e.g. TV boxes) still get answers from.
+                    @Suppress("DEPRECATION")
+                    runCatching { playClient.apps.fdfeDetails(packageName) }.getOrNull()
+                        ?.takeIf { it.packageName == packageName && it.displayName.isNotBlank() }
+                        ?: throw notFound
+                }
                 _app.value = details.copy(
                     isInstalled = PackageUtil.isInstalled(context, packageName)
                 )
