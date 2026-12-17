@@ -136,3 +136,11 @@
 -dontwarn com.huawei.**
 -keep class com.hihonor.** { *; }
 -dontwarn com.hihonor.**
+
+# Vosk offline speech recognition uses JNA, which binds native methods by reflection
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keepclassmembers class * extends com.sun.jna.** { public *; }
+-keep class org.vosk.** { *; }
+-dontwarn java.awt.**
+-dontwarn com.sun.jna.**

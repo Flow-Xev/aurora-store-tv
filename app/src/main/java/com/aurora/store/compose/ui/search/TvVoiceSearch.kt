@@ -6,18 +6,13 @@
 package com.aurora.store.compose.ui.search
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
@@ -29,17 +24,38 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import kotlin.math.abs
+import com.aurora.store.util.Preferences
+import com.aurora.store.util.save
 
 private const val TAG = "TvVoiceSearch"
+
+private const val KEY_ENGINE = "TV_VOICE_ENGINE"
+private const val KEY_SYSTEM_FAILED = "TV_VOICE_SYSTEM_FAILED"
+
+private val GOOGLE_RECOGNIZERS = setOf(
+    "com.google.android.katniss",
+    "com.google.android.googlequicksearchbox",
+    "com.google.android.tts"
+)
+
+/** Which speech engine the TV search mic uses. Stored in preferences. */
+internal enum class VoiceEngine(val key: String, val label: String) {
+    Auto("auto", "Auto"),
+    BuiltIn("builtin", "Built-in (offline)"),
+    System("system", "Box voice service");
+
+    companion object {
+        fun from(key: String): VoiceEngine = entries.firstOrNull { it.key == key } ?: Auto
+    }
+}
 
 /**
  * Voice search for TV boxes that often lack a full Google app.
  *
- * Chain: every installed RecognitionService picked explicitly (Katniss, then the Google app,
- * then the system default, then any other) -> a RECOGNIZE_SPEECH activity -> an AudioRecord
- * mic test with a level meter, so the user can at least see whether audio reaches the app.
- * Every failure is shown on screen with the SpeechRecognizer error name.
+ * Auto mode: with a Google recognizer installed, use it. Without one, try the box's own
+ * RecognitionService (e.g. Jio's) once with a short timeout; if it returns nothing, remember
+ * that and use the built-in offline Vosk engine from then on. Every failure is shown on screen
+ * with the SpeechRecognizer error name; a RECOGNIZE_SPEECH app is the last resort.
  */
 internal class TvVoiceSearch(private val context: Context) {
 
@@ -49,9 +65,11 @@ internal class TvVoiceSearch(private val context: Context) {
     /** Launches the RECOGNIZE_SPEECH activity; returns true when it opened. */
     var launchActivity: (Intent) -> Boolean = { false }
 
+    var engine by mutableStateOf(VoiceEngine.from(Preferences.getString(context, KEY_ENGINE)))
+        private set
     var listening by mutableStateOf(false)
         private set
-    var meterActive by mutableStateOf(false)
+    var builtInActive by mutableStateOf(false)
         private set
     var partial by mutableStateOf("")
         private set
@@ -60,11 +78,11 @@ internal class TvVoiceSearch(private val context: Context) {
     var isError by mutableStateOf(false)
         private set
 
-    /** 0..1 input level while listening or testing the mic, negative when hidden. */
+    /** 0..1 input level (or download progress), negative when hidden. */
     var level by mutableFloatStateOf(-1f)
         private set
 
-    val busy: Boolean get() = listening || meterActive
+    val busy: Boolean get() = listening || builtInActive
 
     private val main = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
@@ -74,10 +92,14 @@ internal class TvVoiceSearch(private val context: Context) {
     private var engineLabel = ""
     private var ready = false
     private var heardSomething = false
+    private var shortTimeouts = false
+    private var systemTried = false
+    private var builtInTried = false
+    private var rememberSystemResult = false
     private val trail = mutableListOf<String>()
 
     @Volatile
-    private var meterRunning = false
+    private var builtInStop = false
 
     val speechIntent: Intent
         get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -86,6 +108,24 @@ internal class TvVoiceSearch(private val context: Context) {
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say an app name")
+
+    fun selectEngine(choice: VoiceEngine) {
+        if (busy) reset()
+        engine = choice
+        context.save(KEY_ENGINE, choice.key)
+        // Picking an engine by hand gives the box service a fresh chance in Auto later
+        context.save(KEY_SYSTEM_FAILED, "")
+        isError = false
+        status = when (choice) {
+            VoiceEngine.Auto -> "Voice engine: Auto"
+            VoiceEngine.BuiltIn -> if (TvVoskEngine.isModelReady(context)) {
+                "Voice engine: built-in (offline model ready)"
+            } else {
+                "Voice engine: built-in (a ~40 MB model downloads on first use)"
+            }
+            VoiceEngine.System -> "Voice engine: box voice service"
+        }
+    }
 
     private fun hasMicPermission(): Boolean = ContextCompat.checkSelfPermission(
         context,
@@ -110,8 +150,9 @@ internal class TvVoiceSearch(private val context: Context) {
         fun rank(c: ComponentName): Int = when {
             c.packageName == "com.google.android.katniss" -> 0
             c.packageName == "com.google.android.googlequicksearchbox" -> 1
-            c == systemDefault -> 2
-            else -> 3
+            c.packageName in GOOGLE_RECOGNIZERS -> 2
+            c == systemDefault -> 3
+            else -> 4
         }
 
         val ordered: List<ComponentName?> = installed.sortedBy { rank(it) }
@@ -123,26 +164,35 @@ internal class TvVoiceSearch(private val context: Context) {
 
     fun toggle() {
         when {
-            meterActive -> meterRunning = false
+            builtInActive -> {
+                builtInStop = true
+                status = "Recognizing…"
+            }
             listening -> {
-                status = "Processing…"
+                status = "Recognizing…"
                 runCatching { recognizer?.stopListening() }
             }
         }
     }
 
-    /** Starts the whole chain. Call only once RECORD_AUDIO is granted. */
+    /** Starts recognition with the chosen engine. Call once RECORD_AUDIO is granted. */
     fun begin() {
         reset()
         trail.clear()
+        systemTried = false
+        builtInTried = false
+        rememberSystemResult = false
         candidates = findEngines()
-        index = 0
-        if (candidates.isEmpty()) {
-            trail.add("no RecognitionService installed")
-            fallbackToActivity()
-        } else {
-            startEngine()
+        val hasGoogle = candidates.any { it != null && it.packageName in GOOGLE_RECOGNIZERS }
+        shortTimeouts = !hasGoogle
+        val systemFailedBefore = Preferences.getString(context, KEY_SYSTEM_FAILED) == "true"
+        val systemFirst = when (engine) {
+            VoiceEngine.System -> true
+            VoiceEngine.BuiltIn -> false
+            VoiceEngine.Auto -> hasGoogle || (candidates.isNotEmpty() && !systemFailedBefore)
         }
+        rememberSystemResult = engine == VoiceEngine.Auto && !hasGoogle
+        if (systemFirst && candidates.isNotEmpty()) startSystem() else startBuiltIn()
     }
 
     /** RECORD_AUDIO was refused: a voice app may still work, it records on its own. */
@@ -150,13 +200,13 @@ internal class TvVoiceSearch(private val context: Context) {
         reset()
         trail.clear()
         trail.add("microphone permission denied")
-        if (!launchActivity(speechIntent)) {
+        if (launchActivity(speechIntent)) {
+            status = "Opening voice app…"
+        } else {
             fail(
                 "Microphone permission denied. Allow it in Settings › Apps › Aurora Store › " +
                     "Permissions, then press the mic again."
             )
-        } else {
-            status = "Opening voice app…"
         }
     }
 
@@ -167,23 +217,23 @@ internal class TvVoiceSearch(private val context: Context) {
             return
         }
         trail.add("voice app returned nothing (result $resultCode)")
-        if (hasMicPermission()) startMeter() else fail(summary("Voice search failed."))
+        fail(summary("Voice search failed."))
     }
 
     fun dispose() {
         session++
-        meterRunning = false
+        builtInStop = true
         main.removeCallbacksAndMessages(null)
         destroyRecognizer()
     }
 
     private fun reset() {
         session++
+        builtInStop = true
         main.removeCallbacksAndMessages(null)
         destroyRecognizer()
-        meterRunning = false
         listening = false
-        meterActive = false
+        builtInActive = false
         partial = ""
         status = ""
         isError = false
@@ -197,11 +247,19 @@ internal class TvVoiceSearch(private val context: Context) {
         runCatching { r.destroy() }
     }
 
+    // ---- System RecognitionService chain ----
+
+    private fun startSystem() {
+        systemTried = true
+        index = 0
+        startEngine()
+    }
+
     private fun startEngine() {
         destroyRecognizer()
         main.removeCallbacksAndMessages(null)
         if (index >= candidates.size) {
-            fallbackToActivity()
+            systemExhausted()
             return
         }
         val component = candidates[index]
@@ -233,27 +291,122 @@ internal class TvVoiceSearch(private val context: Context) {
             nextEngine("startListening failed (${started.exceptionOrNull()?.javaClass?.simpleName})")
             return
         }
-        // Engine never answered: move on
+        val readyMs = if (shortTimeouts) 4_000L else 6_000L
+        val stopMs = if (shortTimeouts) 7_000L else 15_000L
+        val giveUpMs = if (shortTimeouts) 10_000L else 22_000L
         main.postDelayed({
-            if (token == session && !ready) nextEngine("no response in 6s")
-        }, 6_000)
-        // Make the engine finish if it keeps listening forever
+            if (token == session && !ready) nextEngine("no response in ${readyMs / 1000}s")
+        }, readyMs)
         main.postDelayed({
             if (token == session && listening) runCatching { recognizer?.stopListening() }
-        }, 15_000)
+        }, stopMs)
         main.postDelayed({
             if (token == session && listening) {
-                if (heardSomething) fail(summary("Timed out waiting for $engineLabel."))
-                else nextEngine("timed out, no audio")
+                if (heardSomething && !shortTimeouts) {
+                    fail(summary("Timed out waiting for $engineLabel."))
+                } else {
+                    nextEngine("returned nothing in ${giveUpMs / 1000}s")
+                }
             }
-        }, 22_000)
+        }, giveUpMs)
     }
 
     private fun nextEngine(reason: String) {
         Log.w(TAG, "$engineLabel: $reason")
         trail.add("$engineLabel: $reason")
         index++
-        if (index < candidates.size) startEngine() else fallbackToActivity()
+        if (index < candidates.size) startEngine() else systemExhausted()
+    }
+
+    private fun systemExhausted() {
+        session++
+        main.removeCallbacksAndMessages(null)
+        destroyRecognizer()
+        listening = false
+        partial = ""
+        level = -1f
+        if (rememberSystemResult) context.save(KEY_SYSTEM_FAILED, "true")
+        if (!builtInTried && hasMicPermission()) {
+            startBuiltIn("Box voice service gave no text. Switching to the built-in recognizer…")
+        } else {
+            fallbackToActivity()
+        }
+    }
+
+    private fun systemSucceeded(text: String) {
+        if (rememberSystemResult) context.save(KEY_SYSTEM_FAILED, "")
+        reset()
+        onText(text)
+    }
+
+    // ---- Built-in offline engine ----
+
+    private fun startBuiltIn(intro: String? = null) {
+        builtInTried = true
+        session++
+        main.removeCallbacksAndMessages(null)
+        destroyRecognizer()
+        val token = session
+        builtInStop = false
+        listening = false
+        builtInActive = true
+        isError = false
+        partial = ""
+        level = 0f
+        status = intro ?: "Starting built-in recognizer…"
+        val appContext = context.applicationContext
+        val callback = object : TvVoskEngine.Callback {
+            override fun onStatus(text: String) {
+                main.post { if (token == session) status = text }
+            }
+
+            override fun onLevel(level: Float) {
+                main.post { if (token == session) this@TvVoiceSearch.level = level }
+            }
+
+            override fun onPartial(text: String) {
+                main.post { if (token == session) partial = text }
+            }
+        }
+        Thread({
+            val stopped = { builtInStop || token != session }
+            val modelError = TvVoskEngine.ensureModel(appContext, stopped, callback)
+            if (modelError != null) {
+                main.post { if (token == session) builtInFailed(modelError) }
+            } else {
+                main.post { if (token == session) level = 0f }
+                val result = TvVoskEngine.listen(appContext, stopped, callback)
+                main.post { if (token == session) builtInFinished(result) }
+            }
+        }, "tv-voice-builtin").start()
+    }
+
+    private fun builtInFinished(result: Result<String>) {
+        val text = result.getOrNull()
+        when {
+            text == null -> builtInFailed(result.exceptionOrNull()?.message ?: "unknown error")
+            text.isBlank() -> fail("Didn't catch that (built-in). Press the mic and say an app name.")
+            else -> {
+                reset()
+                onText(text)
+            }
+        }
+    }
+
+    private fun builtInFailed(reason: String) {
+        Log.w(TAG, "built-in: $reason")
+        trail.add("built-in: $reason")
+        session++
+        builtInStop = true
+        builtInActive = false
+        partial = ""
+        level = -1f
+        if (!systemTried && candidates.isNotEmpty()) {
+            shortTimeouts = true
+            startSystem()
+        } else {
+            fallbackToActivity()
+        }
     }
 
     private fun fallbackToActivity() {
@@ -261,6 +414,7 @@ internal class TvVoiceSearch(private val context: Context) {
         main.removeCallbacksAndMessages(null)
         destroyRecognizer()
         listening = false
+        builtInActive = false
         partial = ""
         level = -1f
         if (launchActivity(speechIntent)) {
@@ -268,17 +422,17 @@ internal class TvVoiceSearch(private val context: Context) {
             status = "Opening voice app…"
         } else {
             trail.add("no RECOGNIZE_SPEECH app")
-            if (hasMicPermission()) startMeter() else fail(summary("Voice search failed."))
+            fail(summary("Voice search failed."))
         }
     }
 
     private fun fail(message: String) {
         session++
+        builtInStop = true
         main.removeCallbacksAndMessages(null)
         destroyRecognizer()
-        meterRunning = false
         listening = false
-        meterActive = false
+        builtInActive = false
         partial = ""
         level = -1f
         isError = true
@@ -330,14 +484,13 @@ internal class TvVoiceSearch(private val context: Context) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
             if (text.isNullOrBlank()) {
-                if (heardSomething) {
+                if (heardSomething && !shortTimeouts) {
                     fail("Didn't catch that (empty result from $engineLabel). Press the mic to try again.")
                 } else {
-                    nextEngine("empty result, no audio")
+                    nextEngine("empty result")
                 }
             } else {
-                reset()
-                onText(text)
+                systemSucceeded(text)
             }
         }
 
@@ -346,118 +499,12 @@ internal class TvVoiceSearch(private val context: Context) {
             val name = speechErrorName(error)
             val noSpeech = error == SpeechRecognizer.ERROR_NO_MATCH ||
                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-            if (noSpeech && heardSomething) {
+            if (noSpeech && heardSomething && !shortTimeouts) {
                 fail("Didn't catch that ($name from $engineLabel). Press the mic to try again.")
             } else {
                 nextEngine(name)
             }
         }
-    }
-
-    /** Last resort: record raw audio so the user sees whether the remote's mic reaches us. */
-    @SuppressLint("MissingPermission")
-    private fun startMeter() {
-        if (!hasMicPermission()) {
-            fail(summary("Microphone permission denied."))
-            return
-        }
-        session++
-        main.removeCallbacksAndMessages(null)
-        destroyRecognizer()
-        val token = session
-        listening = false
-        meterActive = true
-        meterRunning = true
-        isError = true
-        level = 0f
-        status = "No speech engine worked. Mic test: speak now and watch the bar…"
-        val earlier = trail.toList()
-
-        Thread({
-            val rate = 16_000
-            var usedSource = ""
-            var bestPeak = 0
-            val opened = mutableListOf<String>()
-            val sources = listOf(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
-                MediaRecorder.AudioSource.MIC to "MIC"
-            )
-            for ((source, sourceName) in sources) {
-                if (!meterRunning) break
-                val min = AudioRecord.getMinBufferSize(
-                    rate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                )
-                if (min <= 0) continue
-                val rec = runCatching {
-                    AudioRecord(
-                        source,
-                        rate,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        min * 2
-                    )
-                }.getOrNull() ?: continue
-                if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                    rec.release()
-                    continue
-                }
-                runCatching { rec.startRecording() }
-                if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    rec.release()
-                    continue
-                }
-                opened.add(sourceName)
-                usedSource = sourceName
-                main.post {
-                    if (token == session) {
-                        status = "No speech engine worked. Mic test ($sourceName): speak now…"
-                    }
-                }
-                val buf = ShortArray(min)
-                var peak = 0
-                val end = SystemClock.elapsedRealtime() + 7_000
-                while (meterRunning && SystemClock.elapsedRealtime() < end) {
-                    val n = rec.read(buf, 0, buf.size)
-                    if (n < 0) break
-                    var p = 0
-                    for (i in 0 until n) {
-                        val v = abs(buf[i].toInt())
-                        if (v > p) p = v
-                    }
-                    if (p > peak) peak = p
-                    val lvl = (p / 12_000f).coerceIn(0f, 1f)
-                    main.post { if (token == session) level = lvl }
-                }
-                runCatching { rec.stop() }
-                rec.release()
-                if (peak > bestPeak) bestPeak = peak
-                if (peak >= 500) break
-            }
-            val percent = bestPeak * 100 / 32_767
-            val tried = if (earlier.isEmpty()) "" else " Tried: ${earlier.joinToString("; ")}"
-            val message = when {
-                opened.isEmpty() ->
-                    "Microphone could not be opened (AudioRecord failed for VOICE_RECOGNITION and MIC). " +
-                        "The remote's voice service may be holding it.$tried"
-                bestPeak >= 500 ->
-                    "Mic works ($usedSource, peak $percent%) but no speech engine on this box could " +
-                        "transcribe. Install \"Speech Services by Google\" or the Google app, then retry.$tried"
-                else ->
-                    "No audio reached the app (${opened.joinToString("/")}, peak $percent%). The remote's " +
-                        "mic may only feed the system assistant.$tried"
-            }
-            main.post {
-                if (token == session) {
-                    meterRunning = false
-                    meterActive = false
-                    level = -1f
-                    isError = true
-                    status = message
-                }
-            }
-        }, "tv-voice-meter").start()
     }
 }
 

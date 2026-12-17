@@ -161,6 +161,14 @@ configure<ApplicationExtension> {
         generateLocaleConfig = true
     }
 
+    packaging {
+        jniLibs {
+            // Compress native libs (Vosk is ~8 MB per ABI uncompressed) and skip x86 Vosk builds
+            useLegacyPackaging = true
+            excludes += setOf("lib/x86/libvosk.so", "lib/x86_64/libvosk.so")
+        }
+    }
+
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -233,6 +241,10 @@ dependencies {
 
     // HTTP Clients
     implementation(libs.squareup.okhttp)
+
+    // Offline speech recognition for TV voice search (model is downloaded on first use)
+    implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
 
     // Lib-SU
     implementation(libs.github.topjohnwu.libsu)

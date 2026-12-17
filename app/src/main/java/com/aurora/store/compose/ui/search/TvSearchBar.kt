@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -287,7 +288,7 @@ internal fun TvSearchBar(
                     Text(
                         text = status,
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (voice.isError && !voice.listening) colors.error else colors.primary
+                        color = if (voice.isError) colors.error else colors.primary
                     )
                 }
                 val level = voice.level
@@ -305,6 +306,26 @@ internal fun TvSearchBar(
                                 .background(colors.primary, PillShape)
                         )
                     }
+                }
+            }
+        }
+
+        // Voice engine setting: Auto picks the built-in offline engine when no Google recognizer exists
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Voice engine",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                VoiceEngine.entries.forEach { option ->
+                    FilterChip(
+                        selected = voice.engine == option,
+                        onClick = { voice.selectEngine(option) },
+                        label = { Text(option.label) },
+                        shape = PillShape
+                    )
                 }
             }
         }
