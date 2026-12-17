@@ -36,6 +36,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import com.aurora.gplayapi.web.WebPlayClient
+import com.aurora.store.data.providers.CompatFilter
+
+const val OSS_PICKS = "oss_picks"
+const val OSS_GAMES = "oss_games"
+const val OSS_TRENDING = "oss_trending"
+const val OSS_TRACKED = "oss_tracked"
+const val OSS_TOP = "oss_top"
+const val OSS_RISING = "oss_rising"
+const val ROOM_PREFIX = "room_"
+const val PACK_PREFIX = "pack_"
 
 /** State of the open-source half of the details page. */
 sealed interface OssDetailsState {
@@ -58,8 +72,77 @@ sealed interface OssAction {
 class OssDetailsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     val repository: OssRepository,
-    private val installer: OssInstaller
+    private val installer: OssInstaller,
+    private val webPlayClient: WebPlayClient,
+    private val compatFilter: CompatFilter
 ) : ViewModel() {
+
+    private val _related = MutableStateFlow<List<App>>(emptyList())
+
+    /** Similar apps, open source and Play mixed, without this app. */
+    val related: StateFlow<List<App>> = _related.asStateFlow()
+
+    private val _fromMaker = MutableStateFlow<List<App>>(emptyList())
+
+    /** Other installable apps by the same GitHub owner. */
+    val fromMaker: StateFlow<List<App>> = _fromMaker.asStateFlow()
+
+    /** The Open Shelf entry for this app (art, licence, topics), when the Shelf knows it. */
+    fun shelfApp(ref: OssRef): ShelfApp? =
+        if (ref.source == OssSource.GITHUB) repository.shelf.byRepo(ref.repo) else null
+
+    private fun loadRelated(ref: OssRef) {
+        viewModelScope.launch {
+            val self = setOfNotNull(ref.key, ref.pseudoKey, packageOf(ref))
+            val entry = shelfApp(ref)
+            val room = ref.room.ifBlank { entry?.room.orEmpty() }
+            val topics = entry?.topics.orEmpty().map { it.lowercase() }.toSet()
+            val owner = ref.repo.substringBefore('/').lowercase()
+            val shelf = repository.shelf.apps.value.filter {
+                it.forkOf == null && !it.archived && !it.repo.equals(ref.repo, true)
+            }
+
+            _fromMaker.value = shelf
+                .filter { it.repo.substringBefore('/').lowercase() == owner }
+                .take(20)
+                .map { repository.toApp(repository.refOf(it), it.stars) }
+                .filter { it.packageName !in self }
+
+            fun score(app: ShelfApp): Int {
+                val sameRoom = if (room.isNotBlank() && room != "Other" && app.room == room) 3 else 0
+                return sameRoom + app.topics.count { it.lowercase() in topics }
+            }
+            val oss = shelf.asSequence()
+                .map { it to score(it) }
+                .filter { it.second > 0 }
+                .sortedWith(compareByDescending<Pair<ShelfApp, Int>> { it.second }.thenByDescending { it.first.stars })
+                .take(16)
+                .map { repository.toApp(repository.refOf(it.first), it.first.stars) }
+                .filter { it.packageName !in self }
+                .toList()
+            _related.value = oss
+
+            // Play's results for the app's name: usually the closest commercial alternatives
+            val play = withTimeoutOrNull(8_000) {
+                runCatching {
+                    val bundle = withContext(Dispatchers.IO) { webPlayClient.search.results(ref.name) }
+                    compatFilter.apps(bundle.clusters.flatMap { it.apps }.distinctBy { it.packageName })
+                }.getOrNull()
+            }.orEmpty()
+                .filter { it.packageName !in self && it.displayName.isNotBlank() }
+                .take(14)
+
+            if (play.isNotEmpty()) {
+                val mixed = buildList {
+                    for (i in 0 until maxOf(oss.size, play.size)) {
+                        oss.getOrNull(i)?.let(::add)
+                        play.getOrNull(i)?.let(::add)
+                    }
+                }
+                _related.value = mixed.distinctBy { it.packageName }.take(28)
+            }
+        }
+    }
 
     private val _state = MutableStateFlow<OssDetailsState>(OssDetailsState.Loading)
     val state: StateFlow<OssDetailsState> = _state.asStateFlow()
@@ -98,6 +181,7 @@ class OssDetailsViewModel @Inject constructor(
         this.ref = ref
         refreshInstalled()
         load()
+        loadRelated(ref)
     }
 
     fun load() {
@@ -170,6 +254,7 @@ class OssHomeViewModel @Inject constructor(
 
     private companion object {
         const val ROW = 30
+        const val ALL = 400
         val HIDDEN_FROM_PICKS = setOf("Games", "Launchers", "Other")
     }
 
@@ -186,7 +271,7 @@ class OssHomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            _trending.value = repository.trending().map { (ref, stars) -> repository.toApp(ref, stars) }
+            _trending.value = repository.trending(limit = 60).map { (ref, stars) -> repository.toApp(ref, stars) }
             _trendingLoaded.value = true
         }
     }
@@ -196,32 +281,59 @@ class OssHomeViewModel @Inject constructor(
         .sortedByDescending { it.stars }
         .map { repository.toApp(it) }
 
-    private fun shelfTop(filter: (ShelfApp) -> Boolean): List<App> = shelfApps.value
+    private fun shelfTop(limit: Int = ROW, filter: (ShelfApp) -> Boolean): List<App> = shelfApps.value
         .asSequence()
         .filter { it.forkOf == null && filter(it) }
-        .take(ROW)
+        .take(limit)
         .map { repository.toApp(repository.refOf(it), it.stars) }
         .toList()
 
     /** TV picks for the Apps page: curated apps, then the most-starred installable TV apps. */
-    fun picks(): List<App> = (
+    fun picks(limit: Int = ROW + 10): List<App> = (
         OssCategory.entries.filter { it != OssCategory.GAMES }.flatMap { appsIn(it) } +
-            shelfTop { it.room !in HIDDEN_FROM_PICKS }
-        ).distinctBy { it.packageName }.take(ROW + 10)
+            shelfTop(limit) { it.room !in HIDDEN_FROM_PICKS }
+        ).distinctBy { it.packageName }.take(limit)
 
-    fun games(): List<App> = (appsIn(OssCategory.GAMES) + shelfTop { it.room == "Games" })
-        .distinctBy { it.packageName }
+    fun games(limit: Int = ROW): List<App> =
+        (appsIn(OssCategory.GAMES) + shelfTop(limit) { it.room == "Games" })
+            .distinctBy { it.packageName }
 
-    fun topStarred(): List<App> = shelfTop { true }
+    fun topStarred(limit: Int = ROW): List<App> = shelfTop(limit) { true }
+
+    /** Fresh this month: the Shelf's trend score, newest momentum first, excluding [exclude]. */
+    fun rising(exclude: Set<String> = emptySet()): List<App> = shelfApps.value
+        .asSequence()
+        .filter { it.forkOf == null && !it.archived && it.trend > 0 }
+        .sortedByDescending { it.trend }
+        .map { repository.toApp(repository.refOf(it), it.stars) }
+        .filter { it.packageName !in exclude }
+        .take(ROW)
+        .toList()
+
+    /** Every app of one row, for its "show all" page. Null when the id is unknown. */
+    fun section(id: String): List<App>? = when {
+        id == OSS_PICKS -> picks(ALL)
+        id == OSS_GAMES -> games(ALL)
+        id == OSS_TRENDING -> trending.value
+        id == OSS_TRACKED -> trackedApps()
+        id == OSS_TOP -> topStarred(ALL)
+        id.startsWith(ROOM_PREFIX) -> {
+            val room = id.removePrefix(ROOM_PREFIX)
+            shelfApps.value.filter { it.forkOf == null && it.room.ifBlank { "Other" } == room }
+                .map { repository.toApp(repository.refOf(it), it.stars) }
+        }
+        id.startsWith(PACK_PREFIX) -> packs().firstOrNull { it.first == id.removePrefix(PACK_PREFIX) }?.second
+        else -> null
+    }
 
     /** Open Shelf's rooms (Streaming, Video players, Music, …), biggest first, "Other" last. */
-    fun rooms(): List<Pair<String, List<App>>> = shelfApps.value
+    fun rooms(limit: Int = ROW): List<Pair<String, List<App>>> = shelfApps.value
         .groupBy { it.room.ifBlank { "Other" } }
         .toList()
         .sortedWith(compareBy<Pair<String, List<ShelfApp>>> { it.first == "Other" }
             .thenByDescending { it.second.size })
         .map { (room, apps) ->
-            room to apps.filter { it.forkOf == null }.take(ROW)
+            room to apps.filter { it.forkOf == null }.take(limit)
                 .map { repository.toApp(repository.refOf(it), it.stars) }
         }
         .filter { it.second.size > 1 }

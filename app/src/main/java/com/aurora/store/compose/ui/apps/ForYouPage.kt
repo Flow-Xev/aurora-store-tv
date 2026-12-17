@@ -26,6 +26,7 @@ import com.aurora.store.compose.ui.oss.OssRows
 import com.aurora.store.data.model.ViewState
 import com.aurora.store.viewmodel.homestream.StreamViewModel
 import com.aurora.store.viewmodel.oss.OssHomeViewModel
+import com.aurora.store.viewmodel.oss.ROOM_PREFIX
 
 @Composable
 internal fun ForYouContent(
@@ -51,17 +52,33 @@ internal fun ForYouContent(
     val gamesTitle = stringResource(R.string.oss_row_games_picks)
     val trendingTitle = stringResource(R.string.oss_row_trending)
     val trackedTitle = stringResource(R.string.oss_row_tracked)
+    val topTitle = stringResource(R.string.oss_row_top)
+    val roomTitle = stringResource(R.string.oss_row_room)
 
-    // Open-source rows, mixed in with Play's rows rather than living in a tab of their own
+    // Open-source rows, woven in between Play's rows rather than living in a tab of their own.
+    // Each row skips apps an earlier open-source row already showed, so nothing repeats.
     val ossClusters = remember(category, trending, tracked, shelf) {
-        buildList {
+        val rows = buildList {
             if (category == ContentType.GAME) {
                 add(ossCluster(OssRows.GAMES, gamesTitle, ossViewModel.games()))
             } else {
                 add(ossCluster(OssRows.PICKS, picksTitle, ossViewModel.picks()))
+                add(ossCluster(OssRows.TRENDING, trendingTitle, trending.take(30)))
                 add(ossCluster(OssRows.TRACKED, trackedTitle, ossViewModel.trackedApps()))
-                add(ossCluster(OssRows.TRENDING, trendingTitle, trending))
+                ossViewModel.rooms()
+                    .filter { it.first != "Games" && it.first != "Other" && it.first != "Launchers" }
+                    .take(4)
+                    .forEach { (room, apps) ->
+                        add(ossCluster(ROOM_PREFIX + room, roomTitle.format(room), apps))
+                    }
+                add(ossCluster(OssRows.TOP, topTitle, ossViewModel.topStarred()))
             }
+        }
+        val seen = mutableSetOf<String>()
+        rows.map { row ->
+            val fresh = row.apps.filter { it.packageName !in seen }
+            seen += fresh.map { it.packageName }
+            row.copy(apps = fresh)
         }.filter { it.apps.size > 1 }
     }
 
@@ -90,16 +107,21 @@ private fun ossCluster(id: String, title: String, apps: List<App>) = StreamClust
     id = id,
     title = title,
     apps = apps.distinctBy { it.packageName },
-    browseUrl = OssRows.BROWSE_URL
+    browseUrl = OssRows.browseUrl(id)
 )
 
-/** Picks right after Play's first row, trending a few rows further down. */
+/**
+ * Open-source rows woven into Play's: the first right after Play's first row, then one after
+ * every second Play row, so the page alternates instead of stacking them all in one place.
+ */
 private fun mix(play: List<StreamCluster>, oss: List<StreamCluster>): List<StreamCluster> {
     if (oss.isEmpty()) return play
-    val result = play.toMutableList()
-    val picks = oss.filter { it.id != OssRows.TRENDING }
-    val trending = oss.filter { it.id == OssRows.TRENDING }
-    result.addAll(minOf(1, result.size), picks)
-    result.addAll(minOf(1 + picks.size + 3, result.size), trending)
+    val pending = ArrayDeque(oss)
+    val result = mutableListOf<StreamCluster>()
+    play.forEachIndexed { index, cluster ->
+        result += cluster
+        if ((index == 0 || index % 2 == 0) && pending.isNotEmpty()) result += pending.removeFirst()
+    }
+    result += pending
     return result
 }

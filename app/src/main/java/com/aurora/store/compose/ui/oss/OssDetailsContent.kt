@@ -16,6 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import com.aurora.gplayapi.model.StreamCluster
+import com.aurora.store.compose.composable.ClusterRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -74,13 +84,20 @@ import com.aurora.store.viewmodel.oss.OssDetailsViewModel
 import java.text.DateFormat
 import java.util.Date
 
+/** Topics that say nothing about what an app does. */
+private val BORING_TOPICS = setOf(
+    "android", "android-tv", "androidtv", "android-app", "android-application", "kotlin", "java",
+    "apk", "tv", "app", "open-source", "opensource", "foss", "hacktoberfest", "jetpack-compose"
+)
+
 /** Details of an app built from its GitHub/GitLab releases. */
 @Composable
 fun OssDetailsContent(
     ref: OssRef,
     viewModel: OssDetailsViewModel,
     showTopBar: Boolean = true,
-    onNavigateTo: (Destination) -> Unit = {}
+    onNavigateTo: (Destination) -> Unit = {},
+    onPlayVersion: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -108,14 +125,23 @@ fun OssDetailsContent(
             is OssDetailsState.Loaded -> LoadedContent(
                 modifier = Modifier.padding(padding),
                 app = current.app,
-                viewModel = viewModel
+                viewModel = viewModel,
+                onNavigateTo = onNavigateTo,
+                onPlayVersion = onPlayVersion
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetailsViewModel) {
+private fun LoadedContent(
+    modifier: Modifier,
+    app: OssApp,
+    viewModel: OssDetailsViewModel,
+    onNavigateTo: (Destination) -> Unit,
+    onPlayVersion: (() -> Unit)?
+) {
     val context = LocalContext.current
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val installed by viewModel.installed.collectAsStateWithLifecycle()
@@ -127,11 +153,42 @@ private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetails
     val action = viewModel.actionFor(app)
     val release = app.release
     val spacing = dimensionResource(R.dimen.spacing_large)
+    val related by viewModel.related.collectAsStateWithLifecycle()
+    val fromMaker by viewModel.fromMaker.collectAsStateWithLifecycle()
+    val shelfApp = remember(app.ref) { viewModel.shelfApp(app.ref) }
+    val art = shelfApp?.art
+    val banner = art?.feature?.ifBlank { null } ?: art?.banner?.ifBlank { null }
+    val shots = art?.shots.orEmpty().filter { it.isNotBlank() }
+    val stars = app.info?.stars?.takeIf { it > 0 } ?: shelfApp?.stars?.takeIf { it > 0 }
+    val topics = (app.info?.topics.orEmpty() + shelfApp?.topics.orEmpty())
+        .map { it.lowercase() }
+        .filterNot { it in BORING_TOPICS }
+        .distinct()
+        .take(8)
+    val maker = shelfApp?.maker?.ifBlank { null } ?: app.ref.owner.substringAfterLast('/')
+    val openApp: (com.aurora.gplayapi.model.App) -> Unit = {
+        onNavigateTo(Destination.AppDetails(it.packageName))
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
     ) {
+        if (banner != null) {
+            item(key = "banner") {
+                AsyncImage(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing)
+                        .aspectRatio(16f / 6f)
+                        .clip(RoundedCornerShape(dimensionResource(R.dimen.radius_large))),
+                    model = ImageRequest.Builder(context).data(banner).crossfade(true).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
+
         item(key = "header") {
             Row(
                 modifier = Modifier
@@ -148,27 +205,39 @@ private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetails
                     contentDescription = null,
                     contentScale = ContentScale.Crop
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         text = app.ref.name,
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = app.info?.fullName?.ifBlank { null } ?: app.ref.repo,
+                        text = maker,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
                     )
+                    shelfApp?.description?.takeIf { it.isNotBlank() && it.length < 140 }?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SourceLabel(text = stringResource(R.string.oss_badge_open_source))
-                        SourceLabel(text = app.ref.source.label)
-                        app.info?.stars?.takeIf { it > 0 }?.let {
+                        SourceLabel(text = stringResource(R.string.oss_tag, app.ref.source.label))
+                        stars?.let {
                             Text(
                                 text = "★ " + OssText.compact(it),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -206,6 +275,17 @@ private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetails
                         }
                     }
                 )
+                if (onPlayVersion != null && task == null) {
+                    TextButton(modifier = Modifier.tvFocusHighlight(), onClick = onPlayVersion) {
+                        Icon(
+                            modifier = Modifier.size(18.dp),
+                            painter = painterResource(R.drawable.ic_apps),
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.oss_play_version))
+                    }
+                }
                 if (installed != null && installed !is InstalledSource.Oss && task == null) {
                     Notice(text = stringResource(R.string.oss_other_source_notice, app.ref.source.label))
                 }
@@ -216,18 +296,68 @@ private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetails
         }
 
         item(key = "facts") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing),
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = spacing),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_xlarge))
             ) {
-                Fact(stringResource(R.string.oss_latest_version), release?.tag ?: "—")
-                if (release != null) Fact(stringResource(R.string.oss_released), OssText.date(release.publishedAt))
-                selectedAsset?.size?.takeIf { it > 0 }?.let {
-                    Fact(stringResource(R.string.oss_download_size), CommonUtil.addSiPrefix(it))
+                stars?.let { item { Fact(stringResource(R.string.oss_stars), "★ " + OssText.compact(it)) } }
+                item { Fact(stringResource(R.string.oss_latest_version), release?.tag ?: "—") }
+                if (release != null && release.publishedAt.isNotBlank()) {
+                    item { Fact(stringResource(R.string.oss_released), OssText.date(release.publishedAt)) }
                 }
-                installedVersion?.let { Fact(stringResource(R.string.oss_installed_version), it) }
+                selectedAsset?.size?.takeIf { it > 0 }?.let {
+                    item { Fact(stringResource(R.string.oss_download_size), CommonUtil.addSiPrefix(it)) }
+                }
+                shelfApp?.downloads?.takeIf { it > 0 }?.let {
+                    item { Fact(stringResource(R.string.oss_downloads), OssText.compact(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())) }
+                }
+                shelfApp?.licence?.takeIf { it.isNotBlank() && it != "NOASSERTION" }?.let {
+                    item { Fact(stringResource(R.string.oss_licence), it) }
+                }
+                installedVersion?.let { item { Fact(stringResource(R.string.oss_installed_version), it) } }
+            }
+        }
+
+        if (shots.isNotEmpty()) {
+            item(key = "shots") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = spacing),
+                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
+                ) {
+                    items(shots.take(10)) { shot ->
+                        AsyncImage(
+                            modifier = Modifier
+                                .height(170.dp)
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(dimensionResource(R.dimen.radius_medium))),
+                            model = ImageRequest.Builder(context).data(shot).crossfade(true).build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
+            }
+        }
+
+        if (topics.isNotEmpty()) {
+            item(key = "topics") {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = spacing),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    topics.forEach { topic ->
+                        Text(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            text = topic.replace('-', ' '),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -294,11 +424,38 @@ private fun LoadedContent(modifier: Modifier, app: OssApp, viewModel: OssDetails
             item(key = "no_asset") { Notice(text = stringResource(R.string.oss_no_compatible_apk)) }
         }
 
+        if (related.size > 1) {
+            item(key = "related_header") {
+                SectionHeader(
+                    title = stringResource(R.string.oss_related),
+                    subtitle = stringResource(R.string.oss_related_desc)
+                )
+            }
+            item(key = "related") {
+                ClusterRow(
+                    cluster = StreamCluster(id = "related_${app.ref.key}", apps = related),
+                    onAppClick = openApp
+                )
+            }
+        }
+
+        if (fromMaker.isNotEmpty()) {
+            item(key = "maker_header") {
+                SectionHeader(title = stringResource(R.string.oss_more_from, maker))
+            }
+            item(key = "maker") {
+                ClusterRow(
+                    cluster = StreamCluster(id = "maker_${app.ref.key}", apps = fromMaker),
+                    onAppClick = openApp
+                )
+            }
+        }
+
         item(key = "source") {
             Text(
                 modifier = Modifier.padding(horizontal = spacing, vertical = spacing),
                 text = stringResource(
-                    R.string.oss_source_link,
+                    R.string.oss_code_link,
                     (app.info?.webUrl ?: app.ref.webUrl).removePrefix("https://")
                 ),
                 style = MaterialTheme.typography.bodySmall,

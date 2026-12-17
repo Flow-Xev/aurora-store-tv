@@ -51,15 +51,15 @@ fun SourceLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .padding(horizontal = 4.dp, vertical = 0.dp),
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f))
+            .padding(horizontal = 3.dp, vertical = 0.dp),
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            letterSpacing = 0.2.sp
+            fontSize = 7.5.sp,
+            lineHeight = 9.sp,
+            letterSpacing = 0.1.sp
         ),
-        color = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.9f),
         maxLines = 1
     )
 }

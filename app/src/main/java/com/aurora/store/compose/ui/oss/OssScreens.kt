@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -59,16 +60,38 @@ import com.aurora.store.compose.navigation.Destination
 import com.aurora.store.data.oss.OssCategory
 import com.aurora.store.viewmodel.oss.OssAddRepoViewModel
 import com.aurora.store.viewmodel.oss.OssHomeViewModel
+import com.aurora.store.viewmodel.oss.OSS_GAMES
+import com.aurora.store.viewmodel.oss.OSS_PICKS
+import com.aurora.store.viewmodel.oss.OSS_TOP
+import com.aurora.store.viewmodel.oss.OSS_TRACKED
+import com.aurora.store.viewmodel.oss.OSS_TRENDING
+import com.aurora.store.viewmodel.oss.PACK_PREFIX
+import com.aurora.store.viewmodel.oss.ROOM_PREFIX
+import com.aurora.store.compose.composable.app.AppListItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.ui.res.pluralStringResource
 
 /** Ids of the open-source rows mixed into the For you page. */
 object OssRows {
-    const val PICKS = "oss_picks"
-    const val GAMES = "oss_games"
-    const val TRENDING = "oss_trending"
-    const val TRACKED = "oss_tracked"
+    const val PICKS = OSS_PICKS
+    const val GAMES = OSS_GAMES
+    const val TRENDING = OSS_TRENDING
+    const val TRACKED = OSS_TRACKED
+    const val TOP = OSS_TOP
+    const val ALL = "all"
     const val BROWSE_URL = "oss://browse"
 
     fun isOss(cluster: StreamCluster): Boolean = cluster.browseUrl.startsWith("oss://")
+
+    /** Browse link that opens exactly this row's "show all" page. */
+    fun browseUrl(section: String) = "$BROWSE_URL/$section"
+
+    fun sectionOf(cluster: StreamCluster): String =
+        cluster.browseUrl.removePrefix(BROWSE_URL).trimStart('/').ifBlank { ALL }
 }
 
 @StringRes
@@ -81,13 +104,111 @@ private fun OssCategory.titleRes(): Int = when (this) {
 }
 
 /**
- * Every open-source app in one place: the TV catalog by row, repos the user added, and what's
- * trending on GitHub. Opened from the header of an open-source row; not a separate tab.
+ * Open-source apps. With [section] "all" it is the overview of every row; any other section
+ * (trending, picks, a room, a starter pack…) shows that row alone, in full, as a grid.
  */
 @Composable
 fun OssBrowseScreen(
     onNavigateTo: (Destination) -> Unit,
+    section: String = OssRows.ALL,
     viewModel: OssHomeViewModel = hiltViewModel()
+) {
+    if (section == OssRows.ALL) {
+        OssOverview(onNavigateTo, viewModel)
+    } else {
+        OssSectionGrid(section, onNavigateTo, viewModel)
+    }
+}
+
+@Composable
+private fun sectionTitle(section: String): String = when {
+    section == OssRows.PICKS -> stringResource(R.string.oss_row_picks)
+    section == OssRows.GAMES -> stringResource(R.string.oss_row_games_picks)
+    section == OssRows.TRENDING -> stringResource(R.string.oss_row_trending)
+    section == OssRows.TRACKED -> stringResource(R.string.oss_row_tracked)
+    section == OssRows.TOP -> stringResource(R.string.oss_row_top)
+    section.startsWith(ROOM_PREFIX) -> stringResource(R.string.oss_row_room, section.removePrefix(ROOM_PREFIX))
+    section.startsWith(PACK_PREFIX) -> section.removePrefix(PACK_PREFIX)
+    else -> stringResource(R.string.oss_browse_title)
+}
+
+/** One row in full: every app it holds, as a grid of tiles. */
+@Composable
+private fun OssSectionGrid(
+    section: String,
+    onNavigateTo: (Destination) -> Unit,
+    viewModel: OssHomeViewModel
+) {
+    val trending by viewModel.trending.collectAsStateWithLifecycle()
+    val trendingLoaded by viewModel.trendingLoaded.collectAsStateWithLifecycle()
+    val tracked by viewModel.tracked.collectAsStateWithLifecycle()
+    val shelf by viewModel.shelfApps.collectAsStateWithLifecycle()
+    val apps = remember(section, trending, tracked, shelf) { viewModel.section(section).orEmpty() }
+    val loading = (section == OssRows.TRENDING && !trendingLoaded) || (apps.isEmpty() && shelf.isEmpty())
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = sectionTitle(section),
+                actions = {
+                    TextButton(
+                        modifier = Modifier.tvFocusHighlight(),
+                        onClick = { onNavigateTo(Destination.OssBrowse(OssRows.ALL)) }
+                    ) { Text(stringResource(R.string.oss_browse_all)) }
+                }
+            )
+        }
+    ) { padding ->
+        when {
+            loading -> Box(modifier = Modifier.padding(padding)) { ShimmerCarouselSection() }
+            apps.isEmpty() -> Text(
+                modifier = Modifier
+                    .padding(padding)
+                    .padding(dimensionResource(R.dimen.spacing_large)),
+                text = stringResource(
+                    if (section == OssRows.TRENDING && viewModel.repository.isRateLimited) {
+                        R.string.oss_trending_rate_limited
+                    } else {
+                        R.string.oss_trending_empty
+                    }
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            else -> LazyVerticalGrid(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize(),
+                columns = GridCells.Adaptive(dimensionResource(R.dimen.icon_size_cluster) + 28.dp),
+                contentPadding = PaddingValues(dimensionResource(R.dimen.spacing_medium)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_medium)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
+            ) {
+                item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = pluralStringResource(R.plurals.oss_section_count, apps.size, apps.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                gridItems(items = apps.distinctBy { it.packageName }, key = { it.packageName }) { app ->
+                    Box(contentAlignment = Alignment.TopCenter) {
+                        AppListItem(
+                            app = app,
+                            onClick = { onNavigateTo(Destination.AppDetails(app.packageName)) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Every open-source row in one place; each header opens that row in full. */
+@Composable
+private fun OssOverview(
+    onNavigateTo: (Destination) -> Unit,
+    viewModel: OssHomeViewModel
 ) {
     val trending by viewModel.trending.collectAsStateWithLifecycle()
     val trendingLoaded by viewModel.trendingLoaded.collectAsStateWithLifecycle()
@@ -98,6 +219,7 @@ fun OssBrowseScreen(
     val rooms = remember(shelf) { viewModel.rooms() }
     val top = remember(shelf) { viewModel.topStarred() }
     val onAppClick: (App) -> Unit = { onNavigateTo(Destination.AppDetails(it.packageName)) }
+    val open: (String) -> Unit = { onNavigateTo(Destination.OssBrowse(it)) }
 
     Scaffold(
         topBar = {
@@ -120,19 +242,50 @@ fun OssBrowseScreen(
                 .fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_xsmall))
         ) {
+            item(key = "h_trending") {
+                SectionHeader(
+                    title = stringResource(R.string.oss_row_trending),
+                    subtitle = stringResource(R.string.oss_row_trending_desc),
+                    onClick = { open(OssRows.TRENDING) }
+                )
+            }
+            item(key = "r_trending") {
+                when {
+                    !trendingLoaded -> ShimmerCarouselSection()
+                    trending.isEmpty() -> Text(
+                        modifier = Modifier.padding(horizontal = dimensionResource(R.dimen.spacing_large)),
+                        text = stringResource(
+                            if (viewModel.repository.isRateLimited) {
+                                R.string.oss_trending_rate_limited
+                            } else {
+                                R.string.oss_trending_empty
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> ClusterRow(
+                        cluster = StreamCluster(id = OssRows.TRENDING, apps = trending.take(30)),
+                        onAppClick = onAppClick
+                    )
+                }
+            }
             if (top.size > 1) {
                 item(key = "h_top") {
                     SectionHeader(
                         title = stringResource(R.string.oss_row_top),
-                        subtitle = stringResource(R.string.oss_row_top_desc, shelf.size)
+                        subtitle = stringResource(R.string.oss_row_top_desc, shelf.size),
+                        onClick = { open(OssRows.TOP) }
                     )
                 }
                 item(key = "r_top") {
-                    ClusterRow(cluster = StreamCluster(id = "oss_top", apps = top), onAppClick = onAppClick)
+                    ClusterRow(cluster = StreamCluster(id = OssRows.TOP, apps = top), onAppClick = onAppClick)
                 }
             }
             packs.forEach { (title, apps) ->
-                item(key = "h_pack_$title") { SectionHeader(title = title) }
+                item(key = "h_pack_$title") {
+                    SectionHeader(title = title, onClick = { open(PACK_PREFIX + title) })
+                }
                 item(key = "r_pack_$title") {
                     ClusterRow(cluster = StreamCluster(id = "pack_$title", apps = apps), onAppClick = onAppClick)
                 }
@@ -149,6 +302,17 @@ fun OssBrowseScreen(
                             onAppClick = onAppClick
                         )
                     }
+                }
+            }
+            rooms.forEach { (room, apps) ->
+                item(key = "h_room_$room") {
+                    SectionHeader(
+                        title = stringResource(R.string.oss_row_room, room),
+                        onClick = { open(ROOM_PREFIX + room) }
+                    )
+                }
+                item(key = "r_room_$room") {
+                    ClusterRow(cluster = StreamCluster(id = "room_$room", apps = apps), onAppClick = onAppClick)
                 }
             }
 
@@ -170,40 +334,6 @@ fun OssBrowseScreen(
                         cluster = StreamCluster(id = OssRows.TRACKED, apps = trackedApps),
                         onAppClick = onAppClick
                     )
-                }
-            }
-
-            item(key = "h_trending") {
-                SectionHeader(
-                    title = stringResource(R.string.oss_row_trending),
-                    subtitle = stringResource(R.string.oss_row_trending_desc)
-                )
-            }
-            item(key = "r_trending") {
-                when {
-                    !trendingLoaded -> ShimmerCarouselSection()
-                    trending.isEmpty() -> Text(
-                        modifier = Modifier.padding(horizontal = dimensionResource(R.dimen.spacing_large)),
-                        text = stringResource(
-                            if (viewModel.repository.isRateLimited) {
-                                R.string.oss_trending_rate_limited
-                            } else {
-                                R.string.oss_trending_empty
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    else -> ClusterRow(
-                        cluster = StreamCluster(id = OssRows.TRENDING, apps = trending),
-                        onAppClick = onAppClick
-                    )
-                }
-            }
-            rooms.forEach { (room, apps) ->
-                item(key = "h_room_$room") { SectionHeader(title = room) }
-                item(key = "r_room_$room") {
-                    ClusterRow(cluster = StreamCluster(id = "room_$room", apps = apps), onAppClick = onAppClick)
                 }
             }
         }

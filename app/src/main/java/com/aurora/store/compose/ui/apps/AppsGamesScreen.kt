@@ -96,7 +96,7 @@ fun AppsGamesScreen(
                     onAppClick = { onNavigateTo(Destination.AppDetails(it.packageName)) },
                     onHeaderClick = {
                         if (OssRows.isOss(it)) {
-                            onNavigateTo(Destination.OssBrowse)
+                            onNavigateTo(Destination.OssBrowse(OssRows.sectionOf(it)))
                         } else {
                             onNavigateTo(Destination.StreamBrowse(it))
                         }

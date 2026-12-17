@@ -774,6 +774,22 @@
     <string name="search_clear_history">Clear history</string>
 
     <!-- Open source (GitHub/GitLab) -->
+    <string name="oss_row_room">%1$s from GitHub</string>
+    <string name="oss_browse_all">All open source</string>
+    <string name="oss_tag">Open source · %1$s</string>
+    <string name="oss_play_version">Play Store version</string>
+    <string name="oss_oss_version">%1$s version</string>
+    <string name="oss_related">You might also like</string>
+    <string name="oss_related_desc">Open source and Play Store apps like this one</string>
+    <string name="oss_more_from">More from %1$s</string>
+    <string name="oss_stars">Stars</string>
+    <string name="oss_downloads">Downloads</string>
+    <string name="oss_licence">Licence</string>
+    <string name="oss_code_link">Code: %1$s</string>
+    <plurals name="oss_section_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="oss_about">About</string>
     <string name="oss_add">Add</string>
     <string name="oss_add_invalid">That doesn\'t look like a GitHub or GitLab repo link.</string>

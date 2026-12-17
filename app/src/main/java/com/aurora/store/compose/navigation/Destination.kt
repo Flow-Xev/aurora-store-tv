@@ -51,6 +51,6 @@ sealed class Destination {
     data object SourceFilters : Destination()
     data object SecurityPreference : Destination()
 
-    data object OssBrowse : Destination()
+    data class OssBrowse(val section: String = "all") : Destination()
     data object OssAddRepo : Destination()
 }

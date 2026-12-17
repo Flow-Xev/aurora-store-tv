@@ -117,7 +117,7 @@ sealed class Screen : NavKey, Parcelable {
     data object SecurityPreference : Screen()
 
     @Serializable
-    data object OssBrowse : Screen()
+    data class OssBrowse(val section: String = "all") : Screen()
 
     @Serializable
     data object OssAddRepo : Screen()

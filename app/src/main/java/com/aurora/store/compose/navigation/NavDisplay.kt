@@ -222,7 +222,7 @@ fun NavDisplay(startDestination: NavKey) {
             Destination.UpdatesPreference -> backstack.add(Screen.UpdatesPreference)
             Destination.SourceFilters -> backstack.add(Screen.SourceFilters)
             Destination.SecurityPreference -> backstack.add(Screen.SecurityPreference)
-            Destination.OssBrowse -> backstack.add(Screen.OssBrowse)
+            is Destination.OssBrowse -> backstack.add(Screen.OssBrowse(destination.section))
             Destination.OssAddRepo -> backstack.add(Screen.OssAddRepo)
         }
     }
@@ -365,7 +365,9 @@ fun NavDisplay(startDestination: NavKey) {
             entry<Screen.UpdatesPreference> { UpdatesPreferenceScreen(onNavigateTo = ::navigate) }
             entry<Screen.SourceFilters> { SourceFiltersScreen() }
             entry<Screen.SecurityPreference> { SecurityPreferenceScreen() }
-            entry<Screen.OssBrowse> { OssBrowseScreen(onNavigateTo = ::navigate) }
+            entry<Screen.OssBrowse> { screen ->
+                OssBrowseScreen(section = screen.section, onNavigateTo = ::navigate)
+            }
             entry<Screen.OssAddRepo> { OssAddRepoScreen(onNavigateTo = ::navigate) }
         }
     )

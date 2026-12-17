@@ -6,15 +6,13 @@ package com.aurora.store.compose.ui.details
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -84,109 +82,60 @@ fun AppDetailsScreen(
     }
     val current = if (playPackage == null) SOURCE_OSS else selected
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (playPackage != null) {
-            SourceChooser(
-                ossSource = ref.source,
-                installed = installed,
-                selected = current,
-                onSelect = { selected = it }
+    if (current == SOURCE_PLAY && playPackage != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            PlayAppDetailsScreen(
+                packageName = playPackage,
+                onNavigateTo = onNavigateTo,
+                forceSinglePane = forceSinglePane
+            )
+            SwitchPill(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(dimensionResource(R.dimen.spacing_large)),
+                label = stringResource(R.string.oss_oss_version, ref.source.label),
+                onClick = { selected = SOURCE_OSS }
             )
         }
-        Box(modifier = Modifier.weight(1f)) {
-            if (current == SOURCE_PLAY && playPackage != null) {
-                PlayAppDetailsScreen(
-                    packageName = playPackage,
-                    onNavigateTo = onNavigateTo,
-                    forceSinglePane = forceSinglePane
-                )
+    } else {
+        OssDetailsContent(
+            ref = ref,
+            viewModel = ossViewModel,
+            showTopBar = true,
+            onNavigateTo = onNavigateTo,
+            onPlayVersion = if (playPackage != null) {
+                { selected = SOURCE_PLAY }
             } else {
-                OssDetailsContent(
-                    ref = ref,
-                    viewModel = ossViewModel,
-                    showTopBar = playPackage == null,
-                    onNavigateTo = onNavigateTo
-                )
+                null
             }
-        }
+        )
     }
 }
 
+/** Small pill to hop back to the open-source build from Play's page. */
 @Composable
-private fun SourceChooser(
-    ossSource: OssSource,
-    installed: InstalledSource?,
-    selected: String,
-    onSelect: (String) -> Unit
-) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(
-                    horizontal = dimensionResource(R.dimen.spacing_large),
-                    vertical = dimensionResource(R.dimen.spacing_xsmall)
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
-        ) {
-            Text(
-                text = stringResource(R.string.oss_source_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            SourceChip(
-                label = stringResource(R.string.oss_source_play),
-                isInstalled = installed == InstalledSource.Play,
-                selected = selected == SOURCE_PLAY,
-                onClick = { onSelect(SOURCE_PLAY) }
-            )
-            SourceChip(
-                label = stringResource(
-                    if (ossSource == OssSource.GITHUB) R.string.oss_source_github else R.string.oss_source_gitlab
-                ),
-                isInstalled = installed is InstalledSource.Oss,
-                selected = selected == SOURCE_OSS,
-                onClick = { onSelect(SOURCE_OSS) }
-            )
-            if (installed == InstalledSource.Other) {
-                Text(
-                    text = stringResource(R.string.oss_installed_other_source),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SourceChip(label: String, isInstalled: Boolean, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        modifier = Modifier.tvFocusHighlight(),
-        selected = selected,
+private fun SwitchPill(modifier: Modifier, label: String, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.tvFocusHighlight(),
         onClick = onClick,
-        label = {
-            Text(
-                if (isInstalled) {
-                    stringResource(R.string.oss_source_installed, label)
-                } else {
-                    label
-                }
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                modifier = Modifier.size(16.dp),
+                painter = painterResource(R.drawable.ic_code),
+                contentDescription = null
             )
-        },
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null
-                )
-            }
-        } else {
-            null
-        },
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(50)
-    )
+            Text(text = label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }
