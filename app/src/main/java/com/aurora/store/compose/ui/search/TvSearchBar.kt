@@ -6,12 +6,8 @@
 package com.aurora.store.compose.ui.search
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -28,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -87,14 +84,11 @@ import com.aurora.store.util.save
 private const val RECENT_SEARCHES = "TV_RECENT_SEARCHES"
 private val PillShape = RoundedCornerShape(percent = 50)
 
-private enum class VoiceState { Idle, Listening, Error, Unavailable, NoPermission }
-
 /**
  * TV search: one pill bar with a mic, live voice transcription, recent searches and suggestions.
  *
- * Voice uses the box's own speech engine through [SpeechRecognizer] (Jio boxes ship one as a
- * RecognitionService, not as a RECOGNIZE_SPEECH activity), and falls back to any app that
- * answers RECOGNIZE_SPEECH. Remote keys: OK opens the keyboard, Up/Down always leave the field,
+ * Voice is handled by [TvVoiceSearch]: each installed RecognitionService picked explicitly,
+ * then a RECOGNIZE_SPEECH app, then a mic level test, with the exact error shown on screen. Remote keys: OK opens the keyboard, Up/Down always leave the field,
  * and the remote's Search / Assistant key starts voice when the system passes it through.
  */
 @Composable
@@ -130,23 +124,8 @@ internal fun TvSearchBar(
     }
 
     // ---- Voice ----
-    var voiceState by remember { mutableStateOf(VoiceState.Idle) }
-    var partial by remember { mutableStateOf("") }
-
-    val speechIntent = remember {
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.search_voice_listening))
-    }
-    val engineAvailable = remember {
-        runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
-    }
-    val activityAvailable = remember {
-        speechIntent.resolveActivity(context.packageManager) != null
-    }
+    val voice = remember { TvVoiceSearch(context) }
+    voice.onText = { text -> search(text) }
 
     val activityLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -154,105 +133,38 @@ internal fun TvSearchBar(
         val text = result.data
             ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             ?.firstOrNull()
-        if (text.isNullOrBlank()) voiceState = VoiceState.Error else {
-            voiceState = VoiceState.Idle
-            search(text)
-        }
+        voice.onActivityResult(text, result.resultCode)
     }
-
-    fun launchActivityFallback(): Boolean {
-        if (!activityAvailable) return false
-        return runCatching { activityLauncher.launch(speechIntent) }.isSuccess
+    voice.launchActivity = { intent ->
+        intent.resolveActivity(context.packageManager) != null &&
+            runCatching { activityLauncher.launch(intent) }.isSuccess
     }
-
-    val recognizer = remember {
-        if (engineAvailable) runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-        else null
-    }
-    DisposableEffect(recognizer) {
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                voiceState = VoiceState.Listening
-            }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { partial = it }
-            }
-
-            override fun onResults(results: Bundle?) {
-                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()
-                partial = ""
-                if (text.isNullOrBlank()) {
-                    voiceState = VoiceState.Error
-                } else {
-                    voiceState = VoiceState.Idle
-                    search(text)
-                }
-            }
-
-            override fun onError(error: Int) {
-                partial = ""
-                // The engine refused us (busy, not allowed, no client): try a voice app instead
-                val engineProblem = error == SpeechRecognizer.ERROR_CLIENT ||
-                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                    error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                    error == SpeechRecognizer.ERROR_SERVER
-                voiceState = if (engineProblem && launchActivityFallback()) {
-                    VoiceState.Idle
-                } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                    VoiceState.NoPermission
-                } else {
-                    VoiceState.Error
-                }
-            }
-        })
-        onDispose { runCatching { recognizer?.destroy() } }
-    }
-
-    fun startEngine() {
-        val r = recognizer ?: return
-        partial = ""
-        voiceState = VoiceState.Listening
-        runCatching { r.startListening(speechIntent) }.onFailure {
-            voiceState = if (launchActivityFallback()) VoiceState.Idle else VoiceState.Error
-        }
+    DisposableEffect(voice) {
+        onDispose { voice.dispose() }
     }
 
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startEngine()
-        else if (!launchActivityFallback()) voiceState = VoiceState.NoPermission
+        if (granted) voice.begin() else voice.permissionDenied()
     }
 
     fun startVoice() {
-        if (voiceState == VoiceState.Listening) {
-            runCatching { recognizer?.stopListening() }
+        if (voice.busy) {
+            voice.toggle()
             return
         }
         keyboard?.hide()
-        when {
-            recognizer != null -> {
-                val granted = ContextCompat.checkSelfPermission(
-                    context, Manifest.permission.RECORD_AUDIO
-                ) == PackageManager.PERMISSION_GRANTED
-                if (granted) startEngine() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            launchActivityFallback() -> voiceState = VoiceState.Idle
-            else -> voiceState = VoiceState.Unavailable
-        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) voice.begin() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     // ---- UI ----
     val colors = MaterialTheme.colorScheme
-    val listening = voiceState == VoiceState.Listening
+    val listening = voice.busy
 
     Column(
         modifier = Modifier
@@ -319,7 +231,7 @@ internal fun TvSearchBar(
                 placeholder = {
                     Text(
                         text = if (listening) {
-                            partial.ifBlank { stringResource(R.string.search_voice_listening) }
+                            voice.partial.ifBlank { stringResource(R.string.search_voice_listening) }
                         } else {
                             stringResource(R.string.search_hint)
                         },
@@ -364,21 +276,37 @@ internal fun TvSearchBar(
             MicButton(listening = listening, onClick = { startVoice() })
         }
 
-        // Live voice status line
-        val status = when (voiceState) {
-            VoiceState.Listening -> partial.ifBlank { stringResource(R.string.search_voice_listening) }
-            VoiceState.Error -> stringResource(R.string.search_voice_retry)
-            VoiceState.Unavailable -> stringResource(R.string.search_voice_none)
-            VoiceState.NoPermission -> stringResource(R.string.search_voice_permission)
-            VoiceState.Idle -> ""
-        }
-        AnimatedVisibility(visible = status.isNotEmpty()) {
-            Text(
-                text = status,
-                modifier = Modifier.padding(start = 20.dp),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (listening) colors.primary else colors.error
-            )
+        // Live voice status line: partial transcript, engine status or the exact error
+        val status = if (voice.listening && voice.partial.isNotBlank()) voice.partial else voice.status
+        AnimatedVisibility(visible = status.isNotEmpty() || voice.busy) {
+            Column(
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (status.isNotEmpty()) {
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (voice.isError && !voice.listening) colors.error else colors.primary
+                    )
+                }
+                val level = voice.level
+                if (voice.busy && level >= 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.5f)
+                            .height(8.dp)
+                            .background(colors.surfaceContainerHighest, PillShape)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(level.coerceIn(0.02f, 1f))
+                                .height(8.dp)
+                                .background(colors.primary, PillShape)
+                        )
+                    }
+                }
+            }
         }
 
         if (state.text.isEmpty() && recents.isNotEmpty()) {
