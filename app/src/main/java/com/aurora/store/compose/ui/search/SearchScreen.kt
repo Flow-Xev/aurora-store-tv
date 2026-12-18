@@ -9,6 +9,11 @@ package com.aurora.store.compose.ui.search
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +47,7 @@ import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaf
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +93,7 @@ import com.aurora.store.compose.preview.ThemePreviewProvider
 import com.aurora.store.compose.ui.details.AppDetailsScreen
 import com.aurora.store.data.model.SearchFilter
 import com.aurora.store.viewmodel.search.SearchViewModel
+import com.aurora.store.voice.PendingSearch
 import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -136,6 +143,7 @@ private fun ScreenContent(
     val scaffoldNavigator =
         rememberListDetailPaneScaffoldNavigator<String>(scaffoldDirective = directive)
     val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     LaunchedEffect(key1 = textFieldState) {
         snapshotFlow { textFieldState.text.toString() }
@@ -159,6 +167,7 @@ private fun ScreenContent(
             textFieldState.setTextAndPlaceCursorAtEnd(trimmed)
         }
         onSearch(trimmed)
+        coroutineScope.launch { runCatching { listState.scrollToItem(0) } }
         isSearching = true
         coroutineScope.launch { searchBarState.animateToCollapsed() }
     }
@@ -223,11 +232,29 @@ private fun ScreenContent(
         }
     }
 
+    // Voice "install X": run the store search it asked for
+    LaunchedEffect(Unit) {
+        PendingSearch.take()?.let { onRequestSearch(it) }
+    }
+
+    // TV: the search header steps aside while the results are scrolled and comes back at the top
+    val atTop by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+        }
+    }
+    val showHeader = !isTv || atTop || !isSearching
+
     @Composable
     fun ListPane() {
         Scaffold(
             topBar = {
                 if (isTv) {
+                    AnimatedVisibility(
+                        visible = showHeader,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
                     TvSearchBar(
                         state = textFieldState,
                         suggestions = if (textFieldState.text.toString().trim() == submitted) {
@@ -237,6 +264,7 @@ private fun ScreenContent(
                         },
                         onSearch = { onRequestSearch(it) }
                     )
+                    }
                 } else {
                     SearchBar()
                 }
@@ -249,7 +277,7 @@ private fun ScreenContent(
                     .padding(bottom = dimensionResource(R.dimen.spacing_small)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.spacing_small))
             ) {
-                FilterHeader(
+                if (showHeader) FilterHeader(
                     isEnabled = isSearching && results.loadState.refresh is LoadState.NotLoading,
                     isAnonymous = isAnonymous,
                     onFilter = onFilter
@@ -276,7 +304,6 @@ private fun ScreenContent(
                                 message = stringResource(R.string.no_apps_available)
                             )
                         } else {
-                            val listState = rememberLazyListState()
                             Box(modifier = Modifier.fillMaxSize()) {
                                 val columns = tvColumnCount()
                                 LazyColumn(

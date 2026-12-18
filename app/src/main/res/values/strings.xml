@@ -765,9 +765,8 @@
     <string name="shizuku_installer_app_missing">Shizuku Installer app is not installed, so the system popup will be used.</string>
     <string name="search_voice">Voice search</string>
     <string name="search_voice_listening">Listening… say an app name</string>
-    <string name="search_voice_none">No voice engine found on this device</string>
-    <string name="search_voice_retry">Didn\'t catch that. Press the mic to try again</string>
-    <string name="search_voice_permission">Allow microphone to use voice search</string>
+    <string name="voice_assistant_title">Aurora Voice</string>
+    <string name="voice_assistant_open">Aurora Voice assistant</string>
     <string name="search_tv_title">Search apps and games</string>
     <string name="search_recent">Recent</string>
     <string name="search_clear">Clear</string>

@@ -5,11 +5,7 @@
 
 package com.aurora.store.compose.ui.search
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,6 +34,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -81,6 +78,8 @@ import com.aurora.gplayapi.api.SearchSuggestion
 import com.aurora.store.R
 import com.aurora.store.compose.composable.SearchSuggestionListItem
 import com.aurora.store.util.Preferences
+import com.aurora.store.voice.VoiceAssistantActivity
+import com.aurora.store.voice.VoiceCommands
 import com.aurora.store.util.save
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -91,8 +90,9 @@ private val PillShape = RoundedCornerShape(percent = 50)
 /**
  * TV search: one pill bar with a mic, live voice transcription, recent searches and suggestions.
  *
- * Voice is handled by [TvVoiceSearch]: each installed RecognitionService picked explicitly,
- * then a RECOGNIZE_SPEECH app, then a mic level test, with the exact error shown on screen. Remote keys: OK opens the keyboard, Up/Down always leave the field,
+ * Voice is Mic Bridge only ([TvVoiceSearch]): the mic opens Jio's voice screen and Mic Bridge
+ * types the words here. The Aurora Voice button opens the full assistant. Remote keys: OK opens
+ * the keyboard, Up/Down always leave the field,
  * and the remote's Search / Assistant key starts voice when the system passes it through.
  */
 @Composable
@@ -127,62 +127,35 @@ internal fun TvSearchBar(
         onSearch(trimmed)
     }
 
-    // ---- Voice ----
+    // ---- Voice (Mic Bridge) ----
     val voice = remember { TvVoiceSearch(context) }
-    voice.onText = { text -> search(text) }
-
-    val activityLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val text = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-        voice.onActivityResult(text, result.resultCode)
-    }
-    voice.startPlain = { intent ->
-        runCatching { context.startActivity(intent) }.isSuccess
-    }
-    // Mic Bridge types the spoken words into this field; submit them once they settle
+    // Mic Bridge types the spoken words into this field; act on them once they settle
     LaunchedEffect(voice, state) {
         snapshotFlow { state.text.toString() }
             .collectLatest { text ->
                 if (voice.awaitingBridge && text.isNotBlank()) {
                     delay(700)
                     voice.bridgeDelivered()
-                    search(text)
+                    // "open YouTube", "play lofi on YouTube"… run as a command, else search
+                    val done = VoiceCommands.run(context, text, allowSearchInAurora = false)
+                    if (done == null) search(text) else state.setTextAndPlaceCursorAtEnd("")
                 }
             }
-    }
-    voice.launchActivity = { intent ->
-        intent.resolveActivity(context.packageManager) != null &&
-            runCatching { activityLauncher.launch(intent) }.isSuccess
     }
     DisposableEffect(voice) {
         onDispose { voice.dispose() }
     }
 
-    val micPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) voice.begin() else voice.permissionDenied()
-    }
-
     fun startVoice() {
         if (voice.busy) {
-            voice.toggle()
+            voice.cancel()
             return
         }
         keyboard?.hide()
-        if (voice.engine == VoiceEngine.MicBridge || voice.engine == VoiceEngine.Auto) {
-            // Mic Bridge types into the field: start empty and focused
-            state.setTextAndPlaceCursorAtEnd("")
-            runCatching { fieldFocus.requestFocus() }
-        }
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (granted) voice.begin() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        // Mic Bridge types into the field: start empty and focused
+        state.setTextAndPlaceCursorAtEnd("")
+        runCatching { fieldFocus.requestFocus() }
+        voice.begin()
     }
 
     // ---- UI ----
@@ -254,7 +227,7 @@ internal fun TvSearchBar(
                 placeholder = {
                     Text(
                         text = if (listening) {
-                            voice.partial.ifBlank { stringResource(R.string.search_voice_listening) }
+                            stringResource(R.string.search_voice_listening)
                         } else {
                             stringResource(R.string.search_hint)
                         },
@@ -297,59 +270,38 @@ internal fun TvSearchBar(
             )
 
             MicButton(listening = listening, onClick = { startVoice() })
-        }
 
-        // Live voice status line: partial transcript, engine status or the exact error
-        val status = if (voice.listening && voice.partial.isNotBlank()) voice.partial else voice.status
-        AnimatedVisibility(visible = status.isNotEmpty() || voice.busy) {
-            Column(
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Full assistant: open apps, YouTube, search inside apps, settings, volume, media
+            FilledTonalButton(
+                onClick = {
+                    voice.cancel()
+                    context.startActivity(
+                        Intent(context, VoiceAssistantActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                },
+                shape = PillShape
             ) {
-                if (status.isNotEmpty()) {
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (voice.isError) colors.error else colors.primary
-                    )
-                }
-                val level = voice.level
-                if (voice.busy && level >= 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.5f)
-                            .height(8.dp)
-                            .background(colors.surfaceContainerHighest, PillShape)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(level.coerceIn(0.02f, 1f))
-                                .height(8.dp)
-                                .background(colors.primary, PillShape)
-                        )
-                    }
-                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_mic),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = stringResource(R.string.voice_assistant_title),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
 
-        // Voice engine setting: Auto picks the built-in offline engine when no Google recognizer exists
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Voice status line (Mic Bridge prompt or error)
+        AnimatedVisibility(visible = voice.status.isNotEmpty()) {
             Text(
-                text = "Voice engine",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp)
+                text = voice.status,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (voice.isError) colors.error else colors.primary
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                VoiceEngine.entries.forEach { option ->
-                    FilterChip(
-                        selected = voice.engine == option,
-                        onClick = { voice.selectEngine(option) },
-                        label = { Text(option.label) },
-                        shape = PillShape
-                    )
-                }
-            }
         }
 
         if (state.text.isEmpty() && recents.isNotEmpty()) {
