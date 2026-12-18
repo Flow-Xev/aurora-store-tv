@@ -42,7 +42,8 @@ private val GOOGLE_RECOGNIZERS = setOf(
 internal enum class VoiceEngine(val key: String, val label: String) {
     Auto("auto", "Auto"),
     BuiltIn("builtin", "Built-in (offline)"),
-    System("system", "Box voice service");
+    System("system", "Box voice service"),
+    MicBridge("micbridge", "Mic Bridge (Jio voice)");
 
     companion object {
         fun from(key: String): VoiceEngine = entries.firstOrNull { it.key == key } ?: Auto
@@ -57,6 +58,8 @@ internal enum class VoiceEngine(val key: String, val label: String) {
  * that and use the built-in offline Vosk engine from then on. Every failure is shown on screen
  * with the SpeechRecognizer error name; a RECOGNIZE_SPEECH app is the last resort.
  */
+private const val MIC_BRIDGE = "dev.dedsec.micbridge"
+
 internal class TvVoiceSearch(private val context: Context) {
 
     /** Set by the composable on every composition. */
@@ -109,6 +112,23 @@ internal class TvVoiceSearch(private val context: Context) {
             .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say an app name")
 
+    private fun micBridgeInstalled(): Boolean = runCatching {
+        context.packageManager.getPackageInfo(MIC_BRIDGE, 0); true
+    }.getOrDefault(false)
+
+    /** Mic Bridge reads the Jio remote's own voice result and hands the text back. */
+    private fun startMicBridge(): Boolean {
+        val intent = speechIntent.setPackage(MIC_BRIDGE)
+        return if (launchActivity(intent)) {
+            isError = false
+            status = "Listening through Mic Bridge… speak into the remote"
+            true
+        } else {
+            trail.add("Mic Bridge did not open")
+            false
+        }
+    }
+
     fun selectEngine(choice: VoiceEngine) {
         if (busy) reset()
         engine = choice
@@ -124,6 +144,7 @@ internal class TvVoiceSearch(private val context: Context) {
                 "Voice engine: built-in (a ~40 MB model downloads on first use)"
             }
             VoiceEngine.System -> "Voice engine: box voice service"
+            VoiceEngine.MicBridge -> "Voice engine: Mic Bridge (Jio remote voice)"
         }
     }
 
@@ -183,12 +204,26 @@ internal class TvVoiceSearch(private val context: Context) {
         builtInTried = false
         rememberSystemResult = false
         candidates = findEngines()
+        // Mic Bridge first: on Jio boxes it is the only path that reaches the remote's mic
+        if ((engine == VoiceEngine.MicBridge || engine == VoiceEngine.Auto) && micBridgeInstalled()) {
+            if (startMicBridge()) {
+                bridgePending = true
+                return
+            }
+        }
+        startAfterBridge()
+    }
+
+    private var bridgePending = false
+
+    private fun startAfterBridge() {
         val hasGoogle = candidates.any { it != null && it.packageName in GOOGLE_RECOGNIZERS }
         shortTimeouts = !hasGoogle
         val systemFailedBefore = Preferences.getString(context, KEY_SYSTEM_FAILED) == "true"
         val systemFirst = when (engine) {
             VoiceEngine.System -> true
             VoiceEngine.BuiltIn -> false
+            VoiceEngine.MicBridge -> candidates.isNotEmpty()
             VoiceEngine.Auto -> hasGoogle || (candidates.isNotEmpty() && !systemFailedBefore)
         }
         rememberSystemResult = engine == VoiceEngine.Auto && !hasGoogle
@@ -212,11 +247,18 @@ internal class TvVoiceSearch(private val context: Context) {
 
     fun onActivityResult(text: String?, resultCode: Int) {
         if (!text.isNullOrBlank()) {
+            bridgePending = false
             reset()
             onText(text)
             return
         }
         trail.add("voice app returned nothing (result $resultCode)")
+        if (bridgePending) {
+            // Mic Bridge heard nothing: carry on with the other engines
+            bridgePending = false
+            startAfterBridge()
+            return
+        }
         fail(summary("Voice search failed."))
     }
 
