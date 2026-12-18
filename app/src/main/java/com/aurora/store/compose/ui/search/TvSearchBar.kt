@@ -55,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -81,6 +82,8 @@ import com.aurora.store.R
 import com.aurora.store.compose.composable.SearchSuggestionListItem
 import com.aurora.store.util.Preferences
 import com.aurora.store.util.save
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 private const val RECENT_SEARCHES = "TV_RECENT_SEARCHES"
 private val PillShape = RoundedCornerShape(percent = 50)
@@ -136,6 +139,20 @@ internal fun TvSearchBar(
             ?.firstOrNull()
         voice.onActivityResult(text, result.resultCode)
     }
+    voice.startPlain = { intent ->
+        runCatching { context.startActivity(intent) }.isSuccess
+    }
+    // Mic Bridge types the spoken words into this field; submit them once they settle
+    LaunchedEffect(voice, state) {
+        snapshotFlow { state.text.toString() }
+            .collectLatest { text ->
+                if (voice.awaitingBridge && text.isNotBlank()) {
+                    delay(700)
+                    voice.bridgeDelivered()
+                    search(text)
+                }
+            }
+    }
     voice.launchActivity = { intent ->
         intent.resolveActivity(context.packageManager) != null &&
             runCatching { activityLauncher.launch(intent) }.isSuccess
@@ -156,6 +173,11 @@ internal fun TvSearchBar(
             return
         }
         keyboard?.hide()
+        if (voice.engine == VoiceEngine.MicBridge || voice.engine == VoiceEngine.Auto) {
+            // Mic Bridge types into the field: start empty and focused
+            state.setTextAndPlaceCursorAtEnd("")
+            runCatching { fieldFocus.requestFocus() }
+        }
         val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO

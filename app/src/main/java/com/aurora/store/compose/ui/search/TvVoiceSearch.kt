@@ -59,6 +59,8 @@ internal enum class VoiceEngine(val key: String, val label: String) {
  * with the SpeechRecognizer error name; a RECOGNIZE_SPEECH app is the last resort.
  */
 private const val MIC_BRIDGE = "dev.dedsec.micbridge"
+private const val JIO_VA = "com.android.app.jio.voiceassist"
+private const val BRIDGE_TIMEOUT_MS = 25_000L
 
 internal class TvVoiceSearch(private val context: Context) {
 
@@ -113,20 +115,52 @@ internal class TvVoiceSearch(private val context: Context) {
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say an app name")
 
     private fun micBridgeInstalled(): Boolean = runCatching {
-        context.packageManager.getPackageInfo(MIC_BRIDGE, 0); true
+        context.packageManager.getPackageInfo(MIC_BRIDGE, 0)
+        context.packageManager.getPackageInfo(JIO_VA, 0)
+        true
     }.getOrDefault(false)
 
-    /** Mic Bridge reads the Jio remote's own voice result and hands the text back. */
+    /** Starts an activity without waiting for a result; returns true when it opened. */
+    var startPlain: (Intent) -> Boolean = { false }
+
+    /** True while the Jio voice screen is up and Mic Bridge may type the words into our field. */
+    var awaitingBridge by mutableStateOf(false)
+        private set
+    private var bridgeStartedAt = 0L
+
+    /**
+     * Mic Bridge path: open the Jio voice screen (it owns the remote's mic). Mic Bridge's
+     * accessibility service reads what Jio heard and types it into our search field, which
+     * the search bar then submits.
+     */
     private fun startMicBridge(): Boolean {
-        val intent = speechIntent.setPackage(MIC_BRIDGE)
-        return if (launchActivity(intent)) {
-            isError = false
-            status = "Listening through Mic Bridge… speak into the remote"
-            true
-        } else {
-            trail.add("Mic Bridge did not open")
-            false
+        val intents = listOf(
+            Intent("com.jio.va.LAUNCHER").setPackage(JIO_VA),
+            Intent(Intent.ACTION_ASSIST).setPackage(JIO_VA),
+            Intent("com.jio.pod.VOICE_ASSIST").setPackage(JIO_VA)
+        ).map { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        if (intents.none { startPlain(it) }) {
+            trail.add("Jio voice screen did not open")
+            return false
         }
+        awaitingBridge = true
+        bridgeStartedAt = System.currentTimeMillis()
+        isError = false
+        status = "Speak now on the Jio voice screen. Mic Bridge will type it here."
+        main.postDelayed({
+            if (awaitingBridge && System.currentTimeMillis() - bridgeStartedAt >= BRIDGE_TIMEOUT_MS) {
+                awaitingBridge = false
+                status = "Nothing came back from Jio voice. Press the mic to try again."
+            }
+        }, BRIDGE_TIMEOUT_MS)
+        return true
+    }
+
+    /** The search bar got text while Mic Bridge was active: it is the spoken query. */
+    fun bridgeDelivered() {
+        awaitingBridge = false
+        status = ""
+        isError = false
     }
 
     fun selectEngine(choice: VoiceEngine) {
@@ -206,15 +240,10 @@ internal class TvVoiceSearch(private val context: Context) {
         candidates = findEngines()
         // Mic Bridge first: on Jio boxes it is the only path that reaches the remote's mic
         if ((engine == VoiceEngine.MicBridge || engine == VoiceEngine.Auto) && micBridgeInstalled()) {
-            if (startMicBridge()) {
-                bridgePending = true
-                return
-            }
+            if (startMicBridge()) return
         }
         startAfterBridge()
     }
-
-    private var bridgePending = false
 
     private fun startAfterBridge() {
         val hasGoogle = candidates.any { it != null && it.packageName in GOOGLE_RECOGNIZERS }
@@ -247,18 +276,11 @@ internal class TvVoiceSearch(private val context: Context) {
 
     fun onActivityResult(text: String?, resultCode: Int) {
         if (!text.isNullOrBlank()) {
-            bridgePending = false
             reset()
             onText(text)
             return
         }
         trail.add("voice app returned nothing (result $resultCode)")
-        if (bridgePending) {
-            // Mic Bridge heard nothing: carry on with the other engines
-            bridgePending = false
-            startAfterBridge()
-            return
-        }
         fail(summary("Voice search failed."))
     }
 
